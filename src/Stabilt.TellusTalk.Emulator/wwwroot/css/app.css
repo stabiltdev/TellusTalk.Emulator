@@ -678,7 +678,8 @@ pre {
   margin-top: 22px;
 }
 
-.tt-reports h3 {
+.tt-reports h3,
+.tt-request h3 {
   margin: 0 0 6px;
   font-size: 14px;
   font-weight: 600;
@@ -745,12 +746,19 @@ pre {
 }
 
 .tt-request {
-  margin-top: 20px;
+  margin-top: 22px;
 }
 
-.tt-request summary {
-  cursor: pointer;
-  font-weight: 500;
+.tt-request .head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.tt-request .head h3 {
+  margin: 0;
 }
 
 .tt-request pre {
@@ -766,7 +774,7 @@ pre {
 .tt-views {
   display: inline-flex;
   gap: 2px;
-  margin: 10px 0 0;
+  margin: 0;
   padding: 3px;
   border: 1px solid var(--line);
   border-radius: 9px;
