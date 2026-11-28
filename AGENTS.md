@@ -75,6 +75,8 @@ ASP.NET Core minimal APIs, Razor components rendered on the server, one containe
   the same change.
 - The page must work without its script, as plain linked pages. The script swaps parts by their ids, so a part it swaps
   keeps its `id`.
+- The README shows screenshots of the page. A change to how the page looks may call for new ones;
+  `docs/screenshots/README.md` says how they are taken.
 - Analyzers can misread C# 14 extension blocks; suppress what they report there with a reason.
 - Messages live in memory; a restart empties the lists.
 - A test that sends the same text to the same number twice within five minutes meets a held-back message; give each send
