@@ -121,6 +121,11 @@ from PTS's range for fiction, and no account is named.
 - **2026-11-24:** a report address whose settings name `Authorization: Report probe-sh1`, `Report-Secret` and
   `X-Probe-MiXeD` → a report with all three and their values as written, beside K8's own headers. The names' case could
   not be seen, since the receiver was reached through a proxy that rewrites them.
+- **2026-11-28:** a report address whose settings name `Authorization` and
+  `traceparent: 00-5e1f0c7a9d2b4e3f8a6c1b0d9e8f7a61-3c2b1a0f9e8d7c6b-01` → a report with both as written: one
+  `traceparent`, and no `tracestate`. No report whose settings named no `traceparent` has carried one, so K8 adds no
+  trace context of its own.
+- **2026-11-28:** report addresses of 345 and 2,125 characters → accepted, and each report posted to the whole path.
 - **2026-11-24:** a report → a row of its own in the admin's log: article HTTP Sent, `to_address` the URL, subject
   "Delivery Report", the send's `job_uuid` and a `log_uuid` of its own.
 - **2026-11-24:** a receiver that answers `500`, or `401` → the report failed at once, and the admin's log showed

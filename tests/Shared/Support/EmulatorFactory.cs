@@ -19,6 +19,12 @@ public sealed class EmulatorFactory : WebApplicationFactory<Program>
     /// <summary>Where the emulator's delivery reports land.</summary>
     public ReportReceiver Reports { get; } = new();
 
+    /// <summary>
+    /// Whether reports go out through the emulator's own HTTP handler to the addresses they name, rather than to
+    /// <see cref="Reports"/>, for a test of what that handler adds to a request.
+    /// </summary>
+    public bool ReportsOverTheNetwork { get; init; }
+
     /// <summary>A send as a TellusTalk client makes one; <paramref name="user"/> <c>null</c> sends no credentials.</summary>
     public async Task<HttpResponseMessage> Send(string json, string? user = "tester", string contentType = "application/json")
     {
@@ -47,9 +53,12 @@ public sealed class EmulatorFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
         {
             services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Time));
-            services
-                .AddHttpClient("reports")
-                .ConfigurePrimaryHttpMessageHandler(() => Reports);
+            if (!ReportsOverTheNetwork)
+            {
+                services
+                    .AddHttpClient("reports")
+                    .ConfigurePrimaryHttpMessageHandler(() => Reports);
+            }
         });
     }
 }
