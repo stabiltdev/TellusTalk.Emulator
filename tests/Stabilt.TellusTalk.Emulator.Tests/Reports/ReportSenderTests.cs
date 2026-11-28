@@ -1,5 +1,8 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Stabilt.TellusTalk.Emulator.Messages;
 using Stabilt.TellusTalk.Emulator.Reports;
@@ -53,6 +56,30 @@ public sealed class ReportSenderTests
         await Sender(emulator).Send(message, ReportStatus.Failed, TestContext.Current.CancellationToken);
 
         emulator.Reports.Received.Should().ContainSingle().Which.Headers["Authorization"].Should().Be("Basic dGVzdDp0ZXN0");
+    }
+
+    [Fact]
+    public async Task A_report_carries_no_trace_context_of_the_emulators_own()
+    {
+        var received = new TaskCompletionSource<IReadOnlyDictionary<string, string>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var receiver = await Receiver(received);
+        await using var emulator = new EmulatorFactory { ReportsOverTheNetwork = true };
+        var message = await Sent(emulator, JsonSerializer.Serialize(new
+        {
+            to = "sms:+46701740605",
+            text = "Hej",
+            report_to = $"{receiver.Urls.Single()}/reports",
+        }));
+
+        // A report asked for through the read API is sent within the activity of that request.
+        using var activity = new Activity("A request to the read API");
+        activity.AddBaggage("probe", "baggage");
+        activity.TraceStateString = "probe=tracestate";
+        activity.Start();
+        await Sender(emulator).Send(message, ReportStatus.Delivered, TestContext.Current.CancellationToken);
+
+        (await received.Task).Should().NotContainKeys("traceparent", "tracestate", "baggage");
     }
 
     [Fact]
@@ -159,6 +186,26 @@ public sealed class ReportSenderTests
     }
 
     private static ReportSender Sender(EmulatorFactory emulator) => emulator.Services.GetRequiredService<ReportSender>();
+
+    /// <summary>A receiver on the loopback interface that hands over the headers of the first request it takes.</summary>
+    private static async Task<WebApplication> Receiver(TaskCompletionSource<IReadOnlyDictionary<string, string>> received)
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        var receiver = builder.Build();
+        receiver.Run(context =>
+        {
+            received.TrySetResult(context.Request.Headers.ToDictionary(
+                header => header.Key,
+                header => header.Value.ToString(),
+                StringComparer.OrdinalIgnoreCase));
+
+            return Task.CompletedTask;
+        });
+        await receiver.StartAsync(TestContext.Current.CancellationToken);
+
+        return receiver;
+    }
 
     private static async Task<Message> Sent(EmulatorFactory emulator, string json)
     {

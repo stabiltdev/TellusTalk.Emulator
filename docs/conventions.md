@@ -87,7 +87,8 @@ code: `BannedSymbols.txt`, `src/Stabilt.TellusTalk.Emulator/Ids/GuidExtensions.c
   open-source work. Run them with `dotnet test --solution Stabilt.TellusTalk.Emulator.slnx`, narrowed with `--filter-class`.
 - A test of behaviour over HTTP starts the whole host with `EmulatorFactory`, whose `FakeTimeProvider` starts at
   2026-11-07 22:00 UTC and whose `Reports` catches every delivery report instead of the network. `Settings` takes host
-  settings before the first request.
+  settings before the first request. `ReportsOverTheNetwork` sends the reports through the emulator's own HTTP handler
+  instead, for a test of what that handler puts on a request.
 - `EmulatorFactory` and `ReportReceiver` live in `tests/Shared/Support` and are linked into each test project that runs
   the host. The client package's tests run it in memory through them, so the package reads the server's real answers.
 - The Testcontainers package's tests are the only ones that need Docker: each starts a container of its own from

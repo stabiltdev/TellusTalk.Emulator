@@ -326,7 +326,8 @@ A held-back send is reported at once, without the delay and whatever `Emulator__
 
 The request carries `Content-Type: application/json`, `Accept: */*`, a `webpages-request-id` and an
 `x-webpages-request-id` with the same value, and every header in the address's settings, such as
-`https:{"headers":{"Authorization":"Basic …"}}://example.se/reports`. A `content_type` other than `application/json`
+`https:{"headers":{"Authorization":"Basic …"}}://example.se/reports`. Like TellusTalk, it adds no trace context: a
+`traceparent` reaches the receiver only when the settings name one. A `content_type` other than `application/json`
 in the settings is recorded as not sent, since TellusTalk's other report formats have not been seen.
 
 Every attempt, with the receiver's status or why it was not sent, is kept on the message: on the page and in the read
