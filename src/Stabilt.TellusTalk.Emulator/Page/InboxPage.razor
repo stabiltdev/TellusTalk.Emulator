@@ -128,7 +128,10 @@
             <PhonePreview Sender="@sms.Sender.Display" Time="@message.ShownAt" Parts="@Segments(message.Text, sms.Parts)"
                           Note="@(message.BlockedReason is null ? null : "Not sent")" />
             <div class="tt-info">
-                <h2 class="tt-title">To @message.To.Address</h2>
+                <div class="tt-heading">
+                    <h2 class="tt-title">To @message.To.Address</h2>
+                    @DeleteButton(message)
+                </div>
                 <p class="tt-sub">From @sms.Sender.Display, shown as @(sms.Sender.Kind == SenderKind.Number ? "a number" : "a name").</p>
                 @if (SenderNote(sms.Sender, message.Request.OriginatorSource) is { } note)
                 {
@@ -160,7 +163,7 @@
                 {
                     @Reports(message)
                 }
-                @RequestAndDelete(message)
+                @Request(message)
             </div>
         </div>;
 
@@ -171,7 +174,10 @@
     private static RenderFragment PlainDetail(Message message) =>
         @<div class="tt-message plain">
             <div class="tt-info">
-                <h2 class="tt-title">@($"{ChannelLabel(message.To.Channel)} to {message.To.Address}")</h2>
+                <div class="tt-heading">
+                    <h2 class="tt-title">@($"{ChannelLabel(message.To.Channel)} to {message.To.Address}")</h2>
+                    @DeleteButton(message)
+                </div>
                 @Times(message)
                 @WarningList(message)
                 <dl>
@@ -191,7 +197,7 @@
                     <dd>@message.JobId</dd>
                     @RequestRows(message, PlainShownFields)
                 </dl>
-                @RequestAndDelete(message)
+                @Request(message)
             </div>
         </div>;
 
@@ -241,7 +247,7 @@
             }</text>;
 
     /// <summary>Both views are rendered and CSS shows the one whose button is checked, so the switch works without the script.</summary>
-    private static RenderFragment RequestAndDelete(Message message) =>
+    private static RenderFragment Request(Message message) =>
         @<text><section class="tt-request" aria-labelledby="request-title">
                 <div class="head">
                     <h3 id="request-title">Request</h3>
@@ -254,10 +260,10 @@
                 </div>
                 <pre class="readable">@ReadableJson.Write(message.RawRequest)</pre>
                 <pre class="sent">@message.RawRequest</pre>
-            </section>
-            <div class="tt-actions">
-                <button type="button" class="tt-btn" data-delete="@message.Id">Delete</button>
-            </div></text>;
+            </section></text>;
+
+    private static RenderFragment DeleteButton(Message message) =>
+        @<button type="button" class="tt-btn" data-delete="@message.Id">Delete</button>;
 
     /// <summary>The live refresh swaps this section by its id, so a report sent shows up without leaving the message.</summary>
     private RenderFragment Reports(Message message) =>

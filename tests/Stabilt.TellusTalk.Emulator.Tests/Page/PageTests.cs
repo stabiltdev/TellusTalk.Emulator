@@ -532,6 +532,20 @@ public sealed class PageTests
         request.QuerySelector("label[for='request-sent']")!.TextContent.Should().Be("As sent");
     }
 
+    [Theory]
+    [InlineData("""{"to":"sms:+46701740605","text":"Hej"}""")]
+    [InlineData("""{"to":"email:test.user@example.se","subject":"Your order","text":"Shipped"}""")]
+    public async Task The_delete_button_shares_the_title_s_row_on_every_channel(string body)
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, body);
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        var title = page.QuerySelector("#detail .tt-title")!;
+        title.ParentElement!.Children.Should().Contain(element => element.Matches($"button[data-delete='{id}']"));
+    }
+
     [Fact]
     public async Task The_request_is_shown_open_under_a_heading_of_its_own()
     {
