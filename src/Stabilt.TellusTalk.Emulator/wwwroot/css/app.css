@@ -341,6 +341,23 @@ pre {
   padding-right: 18px;
 }
 
+/* The accent rather than the warning's amber: flash is how the SMS reaches the phone, not a fault in the request. */
+.flash-mark {
+  display: inline-flex;
+  margin-left: 0.25em;
+  color: var(--accent);
+}
+
+.flash-mark svg {
+  width: 0.9em;
+  height: 0.9em;
+}
+
+.tt-row .l1 .flash-mark {
+  margin-right: auto;
+  margin-left: -4px;
+}
+
 .tt-detail {
   padding: 22px 26px;
   overflow-y: auto;
@@ -573,11 +590,24 @@ pre {
   color: inherit;
 }
 
+.tt-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tt-heading .tt-btn {
+  flex: none;
+}
+
 .tt-title {
+  min-width: 0;
   margin: 0;
   font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
 }
 
 .tt-sub {
@@ -678,7 +708,8 @@ pre {
   margin-top: 22px;
 }
 
-.tt-reports h3 {
+.tt-reports h3,
+.tt-request h3 {
   margin: 0 0 6px;
   font-size: 14px;
   font-weight: 600;
@@ -745,12 +776,19 @@ pre {
 }
 
 .tt-request {
-  margin-top: 20px;
+  margin-top: 22px;
 }
 
-.tt-request summary {
-  cursor: pointer;
-  font-weight: 500;
+.tt-request .head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.tt-request .head h3 {
+  margin: 0;
 }
 
 .tt-request pre {
@@ -766,7 +804,7 @@ pre {
 .tt-views {
   display: inline-flex;
   gap: 2px;
-  margin: 10px 0 0;
+  margin: 0;
   padding: 3px;
   border: 1px solid var(--line);
   border-radius: 9px;

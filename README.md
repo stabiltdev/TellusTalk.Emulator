@@ -6,6 +6,11 @@ web page, so nothing reaches a real phone or mailbox during development and test
 
 Not affiliated with TellusTalk.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
+  <img alt="The page: the sent messages in a list, a flash SMS marked with a bolt, and the selected SMS on a phone, marked where its second part begins, with its parts, details and request beside it." src="docs/screenshots/overview-light.png">
+</picture>
+
 ## What it does
 
 - Takes `POST /send/v1` the way TellusTalk's K8 platform does, so an app runs its real TellusTalk client against it
@@ -335,6 +340,11 @@ API's `reports`. TellusTalk was seen to log a report delivered on a `200` and fa
 emulator takes every answer but `200` to fail it, so an attempt that met another answer, or none in time, also carries
 the reason TellusTalk's log gives it. The emulator checks the receiver's certificate, so from inside a container an app
 on the host is best given an `http://host.docker.internal:<port>/…` address.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/message-dark.png">
+  <img width="620" alt="An SMS's details: a to-spaces-removed warning, two report addresses, one with a masked header, and four report attempts, the two to a receiver that answers 500 with the reason TellusTalk's log fails them with." src="docs/screenshots/message-light.png">
+</picture>
 
 ## The read API
 

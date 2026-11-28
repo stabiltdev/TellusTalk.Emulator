@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Stabilt.TellusTalk.Emulator.Page;
@@ -12,33 +13,41 @@ namespace Stabilt.TellusTalk.Emulator.Page;
 /// </summary>
 internal static class ReadableJson
 {
-    public static string Write(string json)
+    /// <summary>A string whose value is a key of <paramref name="replacements"/> is written as that key's value.</summary>
+    public static string Write(string json, IReadOnlyDictionary<string, string>? replacements = null)
     {
         using var document = JsonDocument.Parse(json);
 
-        return Write(document.RootElement, 0);
+        return Write(document.RootElement, 0, replacements);
     }
 
-    public static string WriteOnOneLine(JsonElement element) => Write(element, null);
+    public static string WriteOnOneLine(JsonElement element) => Write(element, null, null);
 
     /// <summary>A <paramref name="depth"/> of <see langword="null"/> writes the value on one line.</summary>
-    private static string Write(JsonElement element, int? depth)
+    private static string Write(JsonElement element, int? depth, IReadOnlyDictionary<string, string>? replacements)
     {
         var readable = new StringBuilder();
-        Value(readable, element, depth);
+        Value(readable, element, depth, replacements);
 
         return readable.ToString();
     }
 
-    private static void Value(StringBuilder readable, JsonElement element, int? depth)
+    private static void Value(
+        StringBuilder readable,
+        JsonElement element,
+        int? depth,
+        IReadOnlyDictionary<string, string>? replacements)
     {
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
-                Members(readable, element, depth);
+                Members(readable, element, depth, replacements);
                 break;
             case JsonValueKind.Array:
-                Items(readable, element, depth);
+                Items(readable, element, depth, replacements);
+                break;
+            case JsonValueKind.String when Replacement(element, replacements) is { } replacement:
+                Text(readable, JsonEncodedText.Encode(replacement, JavaScriptEncoder.UnsafeRelaxedJsonEscaping).Value);
                 break;
             case JsonValueKind.String:
                 var sent = element.GetRawText();
@@ -50,7 +59,18 @@ internal static class ReadableJson
         }
     }
 
-    private static void Members(StringBuilder readable, JsonElement element, int? depth)
+    /// <summary>Matched on the string's value, so an escape in the request does not hide it.</summary>
+    private static string? Replacement(JsonElement element, IReadOnlyDictionary<string, string>? replacements) =>
+        replacements?
+            .Where(replacement => element.ValueEquals(replacement.Key))
+            .Select(replacement => replacement.Value)
+            .FirstOrDefault();
+
+    private static void Members(
+        StringBuilder readable,
+        JsonElement element,
+        int? depth,
+        IReadOnlyDictionary<string, string>? replacements)
     {
         if (element.GetPropertyCount() == 0)
         {
@@ -65,7 +85,7 @@ internal static class ReadableJson
             Before(readable, first, depth + 1);
             Text(readable, Encoding.UTF8.GetString(JsonMarshal.GetRawUtf8PropertyName(property)));
             readable.Append(": ");
-            Value(readable, property.Value, depth + 1);
+            Value(readable, property.Value, depth + 1, replacements);
             first = false;
         }
 
@@ -73,7 +93,11 @@ internal static class ReadableJson
         readable.Append('}');
     }
 
-    private static void Items(StringBuilder readable, JsonElement element, int? depth)
+    private static void Items(
+        StringBuilder readable,
+        JsonElement element,
+        int? depth,
+        IReadOnlyDictionary<string, string>? replacements)
     {
         if (element.GetArrayLength() == 0)
         {
@@ -86,7 +110,7 @@ internal static class ReadableJson
         foreach (var item in element.EnumerateArray())
         {
             Before(readable, first, depth + 1);
-            Value(readable, item, depth + 1);
+            Value(readable, item, depth + 1, replacements);
             first = false;
         }
 

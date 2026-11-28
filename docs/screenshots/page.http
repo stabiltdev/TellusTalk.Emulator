@@ -1,0 +1,110 @@
+# The sends behind the README's screenshots, oldest first. See README.md beside this file for the receivers the
+# reports go to and how the screenshots are taken.
+
+@host = http://localhost:8080
+@credentials = Basic ZGVtbzpkZW1v
+
+### Scheduled, so the Scheduled tab has a count; it has to stay in the future
+POST {{host}}/send/v1
+Authorization: {{credentials}}
+Content-Type: application/json
+
+{
+  "to": "sms:+46701740605",
+  "text": "Your table for four is booked for Saturday at 19:00. See you then!",
+  "sms_originator_text": "Bistro",
+  "scheduled_send_time": "2030-06-01T08:00:00Z"
+}
+
+### Blocked, since the number is not numeric
+POST {{host}}/send/v1
+Authorization: {{credentials}}
+Content-Type: application/json
+
+{
+  "to": "sms:+4670174062X",
+  "text": "Welcome! Your account is ready to use.",
+  "sms_originator_text": "Library"
+}
+
+### E-mail
+POST {{host}}/send/v1
+Authorization: {{credentials}}
+Content-Type: application/json
+
+{
+  "to": "email:customer@example.com",
+  "subject": "Order confirmed",
+  "text": "Thank you for your order. We will let you know when it ships."
+}
+
+### SMS from a name
+POST {{host}}/send/v1
+Authorization: {{credentials}}
+Content-Type: application/json
+
+{
+  "to": "sms:+46701740634",
+  "text": "The book you reserved is ready for pickup until Friday.",
+  "sms_originator_text": "Library"
+}
+
+### SMS without a sender field, so the reply number is shown
+POST {{host}}/send/v1
+Authorization: {{credentials}}
+Content-Type: application/json
+
+{
+  "to": "sms:+46701740645",
+  "text": "Can you make it on Thursday at 14:00 instead? Reply YES or NO."
+}
+
+### The detail screenshot: a warning, an echo and two report addresses, the first with a header
+POST {{host}}/send/v1
+Authorization: {{credentials}}
+Content-Type: application/json
+
+{
+  "to": "sms:+46 70 174 06 12",
+  "text": "Your parcel is on its way and arrives today between 14 and 16.",
+  "sms_originator_text": "Parcels",
+  "echo": {"order": 1042},
+  "report_to": [
+    "http:{\"headers\":{\"Authorization\":\"Bearer example-token\"}}://localhost:5080/reports",
+    "http://localhost:5081/reports"
+  ]
+}
+
+### Flash SMS, marked with a bolt in the list
+POST {{host}}/send/v1
+Authorization: {{credentials}}
+Content-Type: application/json
+
+{
+  "to": "sms:+46701740656",
+  "text": "Storm warning: stay indoors until 18:00 today.",
+  "sms_originator_text": "Alerts",
+  "sms_flash": true
+}
+
+### SMS from a name
+POST {{host}}/send/v1
+Authorization: {{credentials}}
+Content-Type: application/json
+
+{
+  "to": "sms:+46701740623",
+  "text": "Reminder: your appointment is tomorrow at 10:30. Call us if you need to rebook.",
+  "sms_originator_text": "Clinic"
+}
+
+### The overview screenshot: an SMS in two parts, sent last so it heads the list
+POST {{host}}/send/v1
+Authorization: {{credentials}}
+Content-Type: application/json
+
+{
+  "to": "sms:+46701740611",
+  "text": "Your car is ready for pickup. We replaced the front brake pads and topped up the washer fluid. The invoice is in your inbox; pay within 30 days or at the desk. Open weekdays 7-17 and Saturdays 9-13.",
+  "sms_originator_text": "Garage"
+}

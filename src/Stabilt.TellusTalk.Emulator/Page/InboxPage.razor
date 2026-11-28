@@ -51,6 +51,9 @@
     /// <summary>Another channel's detail shows the subject and the HTML in places of their own, and the SMS's not at all.</summary>
     private static readonly HashSet<string> PlainShownFields = new(ShownFields, StringComparer.Ordinal) { "subject", "html" };
 
+    /// <summary>What a header value of a report or reply address is shown as.</summary>
+    private const string Mask = "••••••";
+
     private IReadOnlyList<Message> _messages = [];
     private Message? _selected;
 
@@ -99,7 +102,7 @@
         @<a class="tt-row @(message == _selected ? "sel" : null) @(message.Warnings.Count > 0 ? "warned" : null)"
             href="@Link(message)" data-id="@message.Id" data-at="@PageTime.Iso(message.ShownAt)">
             <span class="l1">
-                <span class="num">@message.To.Address</span>
+                <span class="num">@message.To.Address</span>@FlashMark(message)
                 <span class="time">@if (IsScheduled)
                     {
                         <text>Due </text>
@@ -128,7 +131,10 @@
             <PhonePreview Sender="@sms.Sender.Display" Time="@message.ShownAt" Parts="@Segments(message.Text, sms.Parts)"
                           Note="@(message.BlockedReason is null ? null : "Not sent")" />
             <div class="tt-info">
-                <h2 class="tt-title">To @message.To.Address</h2>
+                <div class="tt-heading">
+                    <h2 class="tt-title">To @(message.To.Address)@FlashMark(message)</h2>
+                    @DeleteButton(message)
+                </div>
                 <p class="tt-sub">From @sms.Sender.Display, shown as @(sms.Sender.Kind == SenderKind.Number ? "a number" : "a name").</p>
                 @if (SenderNote(sms.Sender, message.Request.OriginatorSource) is { } note)
                 {
@@ -150,8 +156,6 @@
                 <dl>
                     <dt>Job id</dt>
                     <dd>@message.JobId</dd>
-                    <dt>Flash</dt>
-                    <dd>@(Shown(message.Request.Body.SmsFlash) ?? "No")</dd>
                     <dt>Valid for</dt>
                     <dd>@(Shown(message.Request.Body.SmsValidityTime) is { } validity ? $"{validity} seconds" : "Operator default")</dd>
                     @RequestRows(message, ShownFields)
@@ -160,7 +164,7 @@
                 {
                     @Reports(message)
                 }
-                @RequestAndDelete(message)
+                @Request(message)
             </div>
         </div>;
 
@@ -171,7 +175,10 @@
     private static RenderFragment PlainDetail(Message message) =>
         @<div class="tt-message plain">
             <div class="tt-info">
-                <h2 class="tt-title">@($"{ChannelLabel(message.To.Channel)} to {message.To.Address}")</h2>
+                <div class="tt-heading">
+                    <h2 class="tt-title">@($"{ChannelLabel(message.To.Channel)} to {message.To.Address}")</h2>
+                    @DeleteButton(message)
+                </div>
                 @Times(message)
                 @WarningList(message)
                 <dl>
@@ -191,7 +198,7 @@
                     <dd>@message.JobId</dd>
                     @RequestRows(message, PlainShownFields)
                 </dl>
-                @RequestAndDelete(message)
+                @Request(message)
             </div>
         </div>;
 
@@ -200,6 +207,16 @@
             {
                 <text> Due </text><time datetime="@PageTime.Iso(due)">@PageTime.Fallback(due)</time><text>.</text>
             }</p>;
+
+    /// <summary>
+    /// Only <c>true</c> marks it: whether K8 sends another value it accepts, such as <c>"true"</c>, as flash has not been
+    /// seen.
+    /// </summary>
+    private static RenderFragment FlashMark(Message message) =>
+        @<text>@if (message.Sms is not null && message.Request.Body.SmsFlash.ValueKind == JsonValueKind.True)
+            {
+                <span class="flash-mark" role="img" aria-label="Flash SMS" title="Flash SMS"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M9.6 1 3 9.2h4.4L6.4 15l6.6-8.2H8.6z" fill="currentColor"/></svg></span>
+            }</text>;
 
     private static RenderFragment WarningList(Message message) =>
         @<text>@if (message.Warnings.Count > 0)
@@ -241,21 +258,34 @@
             }</text>;
 
     /// <summary>Both views are rendered and CSS shows the one whose button is checked, so the switch works without the script.</summary>
-    private static RenderFragment RequestAndDelete(Message message) =>
-        @<text><details class="tt-request">
-                <summary>Show request</summary>
-                <fieldset class="tt-views" aria-label="How the request is shown">
-                    <input type="radio" id="request-readable" name="request-view" value="readable" checked />
-                    <label for="request-readable">Readable</label>
-                    <input type="radio" id="request-sent" name="request-view" value="sent" />
-                    <label for="request-sent">As sent</label>
-                </fieldset>
-                <pre class="readable">@ReadableJson.Write(message.RawRequest)</pre>
+    private static RenderFragment Request(Message message) =>
+        @<text><section class="tt-request" aria-labelledby="request-title">
+                <div class="head">
+                    <h3 id="request-title">Request</h3>
+                    <fieldset class="tt-views" aria-label="How the request is shown">
+                        <input type="radio" id="request-readable" name="request-view" value="readable" checked />
+                        <label for="request-readable">Readable</label>
+                        <input type="radio" id="request-sent" name="request-view" value="sent" />
+                        <label for="request-sent">As sent</label>
+                    </fieldset>
+                </div>
+                <pre class="readable">@ReadableJson.Write(message.RawRequest, MaskedAddresses(message))</pre>
                 <pre class="sent">@message.RawRequest</pre>
-            </details>
-            <div class="tt-actions">
-                <button type="button" class="tt-btn" data-delete="@message.Id">Delete</button>
-            </div></text>;
+            </section></text>;
+
+    /// <summary>The readable view masks what the address list masks; As sent shows the request exactly, as it says.</summary>
+    private static Dictionary<string, string> MaskedAddresses(Message message) =>
+        message.Request.ReportTo
+            .Concat(message.Request.ReplyTo)
+            .Where(address => address.Headers.Count > 0)
+            .DistinctBy(address => address.AsSent)
+            .ToDictionary(
+                address => address.AsSent,
+                address => address.WithHeaderValuesMasked(Mask),
+                StringComparer.Ordinal);
+
+    private static RenderFragment DeleteButton(Message message) =>
+        @<button type="button" class="tt-btn" data-delete="@message.Id">Delete</button>;
 
     /// <summary>The live refresh swaps this section by its id, so a report sent shows up without leaving the message.</summary>
     private RenderFragment Reports(Message message) =>
@@ -303,7 +333,7 @@
                     }
                     @foreach (var header in address.Headers)
                     {
-                        <text>@(" ")<span class="tt-setting">@header.Key: ••••••</span></text>
+                        <text>@(" ")<span class="tt-setting">@header.Key: @Mask</span></text>
                     }
                 </li>
             }

@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Stabilt.TellusTalk.Emulator.Requests;
@@ -25,6 +28,12 @@ internal sealed record ReportAddress(
     private const string SettingsEnd = "}://";
 
     private static readonly string[] Schemes = ["https", "http"];
+
+    /// <summary>A mask is written as itself rather than as the escapes JSON would allow for it.</summary>
+    private static readonly JsonWriterOptions MaskedSettings = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     /// <summary>
     /// Reads the forms TellusTalk takes: <c>email:</c> or a bare address, <c>sms:+</c> and digits, an absolute URL,
@@ -61,6 +70,51 @@ internal sealed record ReportAddress(
         return !value.Contains(':', StringComparison.Ordinal) && IsEmail(value)
             ? Simple(value, ReportAddressKind.Email, value)
             : null;
+    }
+
+    /// <summary>
+    /// The address as sent with each header value in its settings replaced by <paramref name="mask"/> and its other
+    /// settings kept, for showing an address without what may be a credential for the app that receives it.
+    /// </summary>
+    public string WithHeaderValuesMasked(string mask)
+    {
+        if (Headers.Count == 0)
+        {
+            return AsSent;
+        }
+
+        var settingsStart = AsSent.IndexOf(':', StringComparison.Ordinal) + 1;
+        var settingsEnd = AsSent.IndexOf(SettingsEnd, settingsStart, StringComparison.Ordinal) + 1;
+        using var settings = JsonDocument.Parse(AsSent[settingsStart..settingsEnd]);
+        var masked = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(masked, MaskedSettings))
+        {
+            writer.WriteStartObject();
+            foreach (var setting in settings.RootElement.EnumerateObject())
+            {
+                if (setting.NameEquals("headers"))
+                {
+                    writer.WriteStartObject(setting.Name);
+                    foreach (var header in setting.Value.EnumerateObject())
+                    {
+                        writer.WriteString(header.Name, mask);
+                    }
+
+                    writer.WriteEndObject();
+                }
+                else
+                {
+                    setting.WriteTo(writer);
+                }
+            }
+
+            writer.WriteEndObject();
+        }
+
+        return string.Concat(
+            AsSent.AsSpan(0, settingsStart),
+            Encoding.UTF8.GetString(masked.WrittenSpan),
+            AsSent.AsSpan(settingsEnd));
     }
 
     private static ReportAddress? WithSettings(string value, string scheme)
