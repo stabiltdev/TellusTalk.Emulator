@@ -341,6 +341,23 @@ pre {
   padding-right: 18px;
 }
 
+/* The accent rather than the warning's amber: flash is how the SMS reaches the phone, not a fault in the request. */
+.flash-mark {
+  display: inline-flex;
+  margin-left: 0.25em;
+  color: var(--accent);
+}
+
+.flash-mark svg {
+  width: 0.9em;
+  height: 0.9em;
+}
+
+.tt-row .l1 .flash-mark {
+  margin-right: auto;
+  margin-left: -4px;
+}
+
 .tt-detail {
   padding: 22px 26px;
   overflow-y: auto;

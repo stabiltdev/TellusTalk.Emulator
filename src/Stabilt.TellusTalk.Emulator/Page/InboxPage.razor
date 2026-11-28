@@ -99,7 +99,7 @@
         @<a class="tt-row @(message == _selected ? "sel" : null) @(message.Warnings.Count > 0 ? "warned" : null)"
             href="@Link(message)" data-id="@message.Id" data-at="@PageTime.Iso(message.ShownAt)">
             <span class="l1">
-                <span class="num">@message.To.Address</span>
+                <span class="num">@message.To.Address</span>@FlashMark(message)
                 <span class="time">@if (IsScheduled)
                     {
                         <text>Due </text>
@@ -129,7 +129,7 @@
                           Note="@(message.BlockedReason is null ? null : "Not sent")" />
             <div class="tt-info">
                 <div class="tt-heading">
-                    <h2 class="tt-title">To @message.To.Address</h2>
+                    <h2 class="tt-title">To @(message.To.Address)@FlashMark(message)</h2>
                     @DeleteButton(message)
                 </div>
                 <p class="tt-sub">From @sms.Sender.Display, shown as @(sms.Sender.Kind == SenderKind.Number ? "a number" : "a name").</p>
@@ -153,8 +153,6 @@
                 <dl>
                     <dt>Job id</dt>
                     <dd>@message.JobId</dd>
-                    <dt>Flash</dt>
-                    <dd>@(Shown(message.Request.Body.SmsFlash) ?? "No")</dd>
                     <dt>Valid for</dt>
                     <dd>@(Shown(message.Request.Body.SmsValidityTime) is { } validity ? $"{validity} seconds" : "Operator default")</dd>
                     @RequestRows(message, ShownFields)
@@ -206,6 +204,16 @@
             {
                 <text> Due </text><time datetime="@PageTime.Iso(due)">@PageTime.Fallback(due)</time><text>.</text>
             }</p>;
+
+    /// <summary>
+    /// Only <c>true</c> marks it: whether K8 sends another value it accepts, such as <c>"true"</c>, as flash has not been
+    /// seen.
+    /// </summary>
+    private static RenderFragment FlashMark(Message message) =>
+        @<text>@if (message.Sms is not null && message.Request.Body.SmsFlash.ValueKind == JsonValueKind.True)
+            {
+                <span class="flash-mark" role="img" aria-label="Flash SMS" title="Flash SMS"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M9.6 1 3 9.2h4.4L6.4 15l6.6-8.2H8.6z" fill="currentColor"/></svg></span>
+            }</text>;
 
     private static RenderFragment WarningList(Message message) =>
         @<text>@if (message.Warnings.Count > 0)

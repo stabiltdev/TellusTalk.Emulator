@@ -405,16 +405,60 @@ public sealed class PageTests
     }
 
     [Fact]
-    public async Task The_detail_shows_flash_validity_billing_id_and_echo()
+    public async Task A_flash_SMS_is_marked_right_after_its_number_in_the_row_and_the_title()
     {
         await using var emulator = new EmulatorFactory();
-        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Hej","sms_flash":true,"sms_validity_time":3600,"billing_id":"team1","echo":{"probe":"1"}}""");
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Hej","sms_flash":true}""");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        page.QuerySelector($"#list a.tt-row[data-id='{id}'] .num + .flash-mark").Should().NotBeNull();
+        page.QuerySelector("#detail .tt-title > .flash-mark:last-child").Should().NotBeNull();
+        page.QuerySelectorAll(".flash-mark").Should().AllSatisfy(mark =>
+        {
+            mark.GetAttribute("role").Should().Be("img");
+            mark.GetAttribute("aria-label").Should().Be("Flash SMS");
+        });
+    }
+
+    [Theory]
+    [InlineData("""{"to":"sms:+46701740605","text":"Hej"}""")]
+    [InlineData("""{"to":"sms:+46701740605","text":"Hej","sms_flash":false}""")]
+    [InlineData("""{"to":"sms:+46701740605","text":"Hej","sms_flash":null}""")]
+    [InlineData("""{"to":"sms:+46701740605","text":"Hej","sms_flash":"true"}""")]
+    [InlineData("""{"to":"sms:+46701740605","text":"Hej","sms_flash":1}""")]
+    [InlineData("""{"to":"email:test.user@example.se","text":"Hej","sms_flash":true}""")]
+    public async Task Only_an_SMS_with_sms_flash_true_is_marked_flash(string body)
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, body);
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        page.QuerySelector(".flash-mark").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Flash_is_not_listed_among_the_details()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Hej","sms_flash":true}""");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        Details(page).Should().NotContainKeys("Flash", "sms_flash");
+    }
+
+    [Fact]
+    public async Task The_detail_shows_validity_billing_id_and_echo()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Hej","sms_validity_time":3600,"billing_id":"team1","echo":{"probe":"1"}}""");
 
         using var page = await Page(emulator, $"?id={id}");
 
         Details(page).Should().Contain(
         [
-            KeyValuePair.Create("Flash", "true"),
             KeyValuePair.Create("Valid for", "3600 seconds"),
             KeyValuePair.Create("Billing id", "team1"),
             KeyValuePair.Create("Echo", """{"probe": "1"}"""),
@@ -454,7 +498,7 @@ public sealed class PageTests
         using var page = await Page(emulator, $"?id={id}");
 
         var details = Details(page);
-        details.Should().Contain(KeyValuePair.Create("Flash", "No")).And.Contain(KeyValuePair.Create("Valid for", "Operator default"));
+        details.Should().Contain(KeyValuePair.Create("Valid for", "Operator default"));
         details.Should().NotContainKeys("Billing id", "Echo");
     }
 
