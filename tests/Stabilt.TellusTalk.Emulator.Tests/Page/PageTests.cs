@@ -591,6 +591,29 @@ public sealed class PageTests
     }
 
     [Fact]
+    public async Task The_readable_request_masks_header_values_that_the_request_as_sent_keeps()
+    {
+        await using var emulator = new EmulatorFactory();
+        const string body = """{"to":"sms:+46701740605","text":"Hej","report_to":"https:{\"content_type\":\"application/json\",\"headers\":{\"Authorization\":\"Basic dGVzdA==\"}}://example.se/reports","reply_to":["https:{\"headers\":{\"X-Key\":\"secret-1\"}}://example.se/replies"]}""";
+        var id = await Send(emulator, body);
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        page.QuerySelector("#detail .tt-request pre.readable")!.TextContent.Should().Be(
+            """
+            {
+              "to": "sms:+46701740605",
+              "text": "Hej",
+              "report_to": "https:{\"content_type\":\"application/json\",\"headers\":{\"Authorization\":\"••••••\"}}://example.se/reports",
+              "reply_to": [
+                "https:{\"headers\":{\"X-Key\":\"••••••\"}}://example.se/replies"
+              ]
+            }
+            """.ReplaceLineEndings("\n"));
+        page.QuerySelector("#detail .tt-request pre.sent")!.TextContent.Should().Be(body);
+    }
+
+    [Fact]
     public async Task The_request_is_shown_open_under_a_heading_of_its_own()
     {
         await using var emulator = new EmulatorFactory();

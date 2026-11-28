@@ -51,6 +51,9 @@
     /// <summary>Another channel's detail shows the subject and the HTML in places of their own, and the SMS's not at all.</summary>
     private static readonly HashSet<string> PlainShownFields = new(ShownFields, StringComparer.Ordinal) { "subject", "html" };
 
+    /// <summary>What a header value of a report or reply address is shown as.</summary>
+    private const string Mask = "••••••";
+
     private IReadOnlyList<Message> _messages = [];
     private Message? _selected;
 
@@ -266,9 +269,20 @@
                         <label for="request-sent">As sent</label>
                     </fieldset>
                 </div>
-                <pre class="readable">@ReadableJson.Write(message.RawRequest)</pre>
+                <pre class="readable">@ReadableJson.Write(message.RawRequest, MaskedAddresses(message))</pre>
                 <pre class="sent">@message.RawRequest</pre>
             </section></text>;
+
+    /// <summary>The readable view masks what the address list masks; As sent shows the request exactly, as it says.</summary>
+    private static Dictionary<string, string> MaskedAddresses(Message message) =>
+        message.Request.ReportTo
+            .Concat(message.Request.ReplyTo)
+            .Where(address => address.Headers.Count > 0)
+            .DistinctBy(address => address.AsSent)
+            .ToDictionary(
+                address => address.AsSent,
+                address => address.WithHeaderValuesMasked(Mask),
+                StringComparer.Ordinal);
 
     private static RenderFragment DeleteButton(Message message) =>
         @<button type="button" class="tt-btn" data-delete="@message.Id">Delete</button>;
@@ -319,7 +333,7 @@
                     }
                     @foreach (var header in address.Headers)
                     {
-                        <text>@(" ")<span class="tt-setting">@header.Key: ••••••</span></text>
+                        <text>@(" ")<span class="tt-setting">@header.Key: @Mask</span></text>
                     }
                 </li>
             }
