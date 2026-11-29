@@ -14,11 +14,12 @@ from PTS's range for fiction, and no account is named.
   You either supplied the wrong credentials (e.g. a bad password), or your browser doesn't understand how to supply
   the credentials required." The answer carries the same headers as every other answer to a send.
 - **2026-11-29:** a user K8 does not know, and a known user with a wrong password → `401` with `Content-Type:
-  text/plain; charset=utf-8`, no `WWW-Authenticate`, and as the body a JSON string followed by a line break, which
-  holds `{"trademark":"tellustalk","host":"k8api.tellustalk.com","acl_dict":{"webpages:PUBLIC":"get,post"},"session_time":"2026-11-29T01:37:25.462Z","expiration_time":"2026-11-29T02:37:25.462Z","error":"Missing user probe-unknown-user or wrong password"}`,
-  the user name as given and `expiration_time` an hour after `session_time`. Its `Content-Length` was 275 for the
-  made-up user, one byte more than the text recorded and its line break, and one less for the known user's shorter
-  name. Neither left a row in the admin's log.
+  text/plain; charset=utf-8`, no `WWW-Authenticate`, and as the body a JSON string with nothing after its closing
+  quote, which holds `{"trademark":"tellustalk","host":"k8api.tellustalk.com","acl_dict":{"webpages:PUBLIC":"get,post"},"session_time":"2026-11-29T01:37:25.462Z","expiration_time":"2026-11-29T02:37:25.462Z","error":"Missing user probe-unknown-user or wrong password"}`
+  followed by a line break, written as the escape `\n` inside the quotes; the user name as given, and
+  `expiration_time` an hour after `session_time`. Its `Content-Length` was 275 for the made-up user, as many bytes as
+  a second request's body held, and one less for the known user's shorter name. Neither left a row in the admin's
+  log.
 
 ### The answer to a send
 
@@ -406,9 +407,8 @@ is settled when someone observes the real thing.
   credentials; the emulator answers every other method as `GET`, and a path as `send/v2`, credentials or not.
 - What K8 answers when it fails for a reason of its own: the `4xx` and `5xx` a test arms, but for `401` and `404`, are
   plain text with the reason phrase, as the specification shows them.
-- What the byte is that K8's `401` for wrong credentials held beyond the text recorded and its line break, and whether
-  its `host` is the host the request was made to or always K8's own; the emulator gives the text and the line break,
-  and names the request's host.
+- Whether the `host` in K8's `401` for wrong credentials is the host the request was made to or always K8's own; the
+  emulator names the request's host.
 - Whether a phone shows only the first 11 characters of a longer name that the user's Sender setting Text gives, and
   how it counts a character outside the GSM alphabet; the emulator cuts a name from `sms_originator_text`, `subject` or
   that setting to its first 11 code points, and never what a number field, a Number setting or the reply number gives.

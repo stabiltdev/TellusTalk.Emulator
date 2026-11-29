@@ -111,7 +111,8 @@ public sealed class SendFailuresTests
         failed.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         failed.Content.Headers.ContentType!.ToString().Should().Be("text/plain; charset=utf-8");
         (await failed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be(
-            @"""{\""trademark\"":\""tellustalk\"",\""host\"":\""k8api.tellustalk.com\"",\""acl_dict\"":{\""webpages:PUBLIC\"":\""get,post\""},\""session_time\"":\""2026-11-07T22:00:00.462Z\"",\""expiration_time\"":\""2026-11-07T23:00:00.462Z\"",\""error\"":\""Missing user probe-unknown-user or wrong password\""}""" + "\n");
+            @"""{\""trademark\"":\""tellustalk\"",\""host\"":\""k8api.tellustalk.com\"",\""acl_dict\"":{\""webpages:PUBLIC\"":\""get,post\""},\""session_time\"":\""2026-11-07T22:00:00.462Z\"",\""expiration_time\"":\""2026-11-07T23:00:00.462Z\"",\""error\"":\""Missing user probe-unknown-user or wrong password\""}\n""");
+        failed.Content.Headers.ContentLength.Should().Be(275);
         failed.Headers.WwwAuthenticate.Should().BeEmpty();
         await failed.ShouldCarryTellusTalksHeadersAndAContentLength();
     }
