@@ -44,7 +44,7 @@ It sends nothing onward. Its only outgoing calls are the delivery reports to the
 | Delivery reports | JSON to http(s) URLs, automatically and on request | Reports by e-mail or SMS, other report formats, retries |
 | Replies | `reply_to` is kept and shown | Replies themselves |
 | Storage | In memory | Persistence: a restart empties the lists |
-| Failures | TellusTalk's own `401`, its `400` refusals of fields, its `500` for `attachments` and its `404` for another method or path, refusals of what the emulator cannot record, and a list of `4xx` and `5xx`, late if asked, for the next sends to any number or to one, on request | Dropped connections |
+| Failures | TellusTalk's own `401` for missing credentials and, when a test arms it, for wrong ones, its `400` refusals of fields, its `500` for `attachments` and its `404` for another method or path, refusals of what the emulator cannot record, and a list of `4xx` and `5xx`, late if asked, for the next sends to any number or to one, on request | Dropped connections |
 
 ## Running it
 
@@ -57,7 +57,8 @@ pre-release, such as `0.2.0-beta.1`, only with its version.
 
 Open `http://localhost:8080/` for the page, and give the app `http://localhost:8080/` where it would have
 `https://k8api.tellustalk.com/`. Any user name and password are accepted, but the credentials must be sent up front:
-TellusTalk answers `401` without a `WWW-Authenticate` challenge, and so does the emulator.
+TellusTalk answers `401` without a `WWW-Authenticate` challenge, and so does the emulator. TellusTalk's `401` for wrong
+credentials a test gets by arming it; see [failing sends](#failing-sends).
 
 ### From an Aspire AppHost
 
@@ -450,7 +451,9 @@ emulator. Without a number, `PUT /api/send-failures` arms failures for any send,
   count below 1, a negative delay, or a number that is not `+` followed by digits is answered `400`.
 - A `PUT` replaces what was armed for its number, or for any send.
 - A failing send is answered with the status, its reason phrase as `text/plain`, such as `Service Unavailable`, and
-  TellusTalk's headers, and nothing is recorded. A `401` is answered as TellusTalk answers a send without credentials.
+  TellusTalk's headers, and nothing is recorded. A `401` is answered as TellusTalk answers wrong credentials: as
+  `text/plain`, a JSON string of an object whose `error` is `Missing user <user> or wrong password`, with the request's
+  user name and its host as `host`. A `404` is answered as TellusTalk answers a path it does not serve.
 - Failures for any send are spent before the request is read. A number's are spent once it is read, by the first
   recipient in `to` that has any, on `sms:`, `mms:`, `voice:` or `fax:` alike; a send spends one failure at most,
   whatever its recipients.

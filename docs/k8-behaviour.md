@@ -13,6 +13,12 @@ from PTS's range for fiction, and no account is named.
   `WWW-Authenticate`, and the text "The server could not verify that you are authorized to access the URL requested.
   You either supplied the wrong credentials (e.g. a bad password), or your browser doesn't understand how to supply
   the credentials required." The answer carries the same headers as every other answer to a send.
+- **2026-11-29:** a user K8 does not know, and a known user with a wrong password → `401` with `Content-Type:
+  text/plain; charset=utf-8`, no `WWW-Authenticate`, and as the body a JSON string followed by a line break, which
+  holds `{"trademark":"tellustalk","host":"k8api.tellustalk.com","acl_dict":{"webpages:PUBLIC":"get,post"},"session_time":"2026-11-29T01:37:25.462Z","expiration_time":"2026-11-29T02:37:25.462Z","error":"Missing user probe-unknown-user or wrong password"}`,
+  the user name as given and `expiration_time` an hour after `session_time`. Its `Content-Length` was 275 for the
+  made-up user, one byte more than the text recorded and its line break, and one less for the known user's shorter
+  name. Neither left a row in the admin's log.
 
 ### The answer to a send
 
@@ -364,8 +370,11 @@ is settled when someone observes the real thing.
   the emulator writes it as it writes the answer to a send.
 - What K8 answers another method than `GET` and `POST` on `send/v1`, and a method or a path it does not serve without
   credentials; the emulator answers every other method as `GET`, and a path as `send/v2`, credentials or not.
-- What K8 answers when it fails for a reason of its own: the `4xx` and `5xx` a test arms are plain text with the reason
-  phrase, as the specification shows them.
+- What K8 answers when it fails for a reason of its own: the `4xx` and `5xx` a test arms, but for `401` and `404`, are
+  plain text with the reason phrase, as the specification shows them.
+- What the byte is that K8's `401` for wrong credentials held beyond the text recorded and its line break, and whether
+  its `host` is the host the request was made to or always K8's own; the emulator gives the text and the line break,
+  and names the request's host.
 - What the phone shows for a sender name over 11 characters, and whether `"sms_flash": "true"` sends a flash SMS.
 - How TellusTalk treats the other rules the warnings cover.
 - What a reply contains, whether any report comes before the final one, and which other values a report's status

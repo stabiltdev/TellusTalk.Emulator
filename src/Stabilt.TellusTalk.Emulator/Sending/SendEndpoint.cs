@@ -1,5 +1,4 @@
 using System.Net.Http.Headers;
-using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -44,7 +43,7 @@ internal sealed class SendEndpoint : IEndpoint
         [FromServices] MessageStore store,
         [FromServices] SendFailures failures,
         Stream body,
-        ClaimsPrincipal user,
+        HttpContext context,
         CancellationToken cancellationToken)
     {
         var format = FormatOf(contentType);
@@ -88,11 +87,11 @@ internal sealed class SendEndpoint : IEndpoint
         if (failures.TrySpend(numbers) is { } numberFailure)
         {
             return await numberFailure.WaitOutDelay(time, cancellationToken)
-                ? Refusals.Failure(numberFailure.Status)
+                ? Refusals.Failure(numberFailure.Status, context, time.GetUtcNow())
                 : TypedResults.Empty;
         }
 
-        var job = factory.Create(request, user.Identity!.Name!, rawRequest);
+        var job = factory.Create(request, context.User.Identity!.Name!, rawRequest);
         store.Add(job.Messages);
 
         return new SendAccepted(SendResponse.From(job, request));
