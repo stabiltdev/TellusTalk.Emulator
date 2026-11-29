@@ -77,6 +77,9 @@ from PTS's range for fiction, and no account is named.
   `sms_format: "gsm"`, a binary SMS whose text is not hex, an emoji under `sms_character_set: gsm`, `sms_max_parts` of
   `0` and `-1`, a text of three parts under `sms_max_parts: 1` (stored whole), and a `scheduled_send_time` that is a word
   or not ISO 8601 (sent at once) → accepted.
+- **2026-11-29:** a JSON list of two send objects, each to one SMS number, where every schema defines an object →
+  `200` with `job_id`, `job_uuid` and `job_size` `2`, without `log_uuid`: one job for both, as a send to two recipients
+  is answered.
 
 ### Parts
 
@@ -314,8 +317,6 @@ for the sender fields.
 - **2026-11-29:** a JSON body of 71 bytes as `text/plain` → the same kind of `400`, with an error for the object and
   one of type `list_type`, `Input should be a valid list`, for the list, each with
   `"input":"<Excluded bytes:len=71>"`. So K8 did not read the body as JSON.
-- **2026-11-29:** a JSON list of two send objects → `200` with `job_id`, `job_uuid` and `job_size` `2`, without
-  `log_uuid`: one job for both, as a send to two recipients is answered.
 - **2026-11-29:** the validator's refusals → no row in the admin's log.
 
 ### Duplicates
@@ -402,6 +403,14 @@ is settled when someone observes the real thing.
   hands its bytes to the validator, as K8 did for `text/plain`.
 - How K8 writes a value in its validator's errors that is no ASCII string, such as a decimal or a letter such as `å`;
   the emulator writes it as it writes the answer to a send.
+- How K8 answers a list of one send object and a list whose objects have several recipients, and what its log shows
+  for a list; the emulator answers a list as one send to every recipient of its objects, so `job_size` counts them
+  all, `log_uuid` is there only for one object with one recipient, and otherwise each message has an id of its own.
+- Where K8's answer lists what it could not use when several objects of a list have such entries, and what it answers
+  a list in which one object breaks a rule or holds what the emulator cannot record; the emulator lists the entries of
+  every object in the list's order, and answers the first object refused, catching nothing of the list.
+- Whether one object of a list holds back another as a duplicate; the emulator holds back an object that repeats
+  another, as it holds back a number named twice in one send.
 - What K8 answers another method than `GET` and `POST` on `send/v1`, and a method or a path it does not serve without
   credentials; the emulator answers every other method as `GET`, and a path as `send/v2`, credentials or not.
 - What K8 answers when it fails for a reason of its own: the `4xx` and `5xx` a test arms, but for `401` and `404`, are

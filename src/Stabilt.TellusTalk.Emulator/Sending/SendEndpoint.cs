@@ -62,7 +62,14 @@ internal sealed class SendEndpoint : IEndpoint
             ? SendRequestReader.Read(rawRequest)
             : SendRequestReader.ReadUnparsed((int)buffer.Length);
 
-        if (read is not Accepted { Request: var request })
+        IReadOnlyList<SendRequest>? requests = read switch
+        {
+            Accepted accepted => [accepted.Request],
+            AcceptedList list => list.Requests,
+            _ => null,
+        };
+
+        if (requests is null)
         {
             return read switch
             {
@@ -76,7 +83,8 @@ internal sealed class SendEndpoint : IEndpoint
 
         // A number's failures need the recipients, so they are spent once the request is read. An e-mail address or a
         // group's id is no number, whatever it reads as.
-        var numbers = request.Recipients
+        var numbers = requests
+            .SelectMany(request => request.Recipients)
             .Where(recipient => recipient.Channel
                 is MessageChannel.Sms
                 or MessageChannel.Mms
@@ -91,10 +99,10 @@ internal sealed class SendEndpoint : IEndpoint
                 : TypedResults.Empty;
         }
 
-        var job = factory.Create(request, context.User.Identity!.Name!, rawRequest);
+        var job = factory.Create(requests, context.User.Identity!.Name!, rawRequest);
         store.Add(job.Messages);
 
-        return new SendAccepted(SendResponse.From(job, request));
+        return new SendAccepted(SendResponse.From(job, requests));
     }
 
     /// <summary>

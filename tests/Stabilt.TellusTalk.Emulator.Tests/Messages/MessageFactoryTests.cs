@@ -100,6 +100,56 @@ public sealed class MessageFactoryTests
     }
 
     [Fact]
+    public void A_list_of_send_objects_is_one_job_of_every_recipient_of_each_in_the_lists_order()
+    {
+        var job = CreateList("""[{"to":["sms:+46701740605","sms:+46701740606"],"text":"The first"},{"to":"email:test.user@example.se","text":"The second"}]""");
+
+        job.Size.Should().Be(3);
+        job.Messages
+            .Select(message => message.To.AsSent)
+            .Should().Equal("sms:+46701740605", "sms:+46701740606", "email:test.user@example.se");
+        job.Messages
+            .Select(message => message.Text)
+            .Should().Equal("The first", "The first", "The second");
+        job.Messages.Should().AllSatisfy(message => message.JobId.Should().Be(job.JobId));
+        job.Messages
+            .Select(message => message.Id)
+            .Should().OnlyHaveUniqueItems();
+    }
+
+    [Fact]
+    public void Each_message_of_a_list_keeps_its_own_send_object_and_the_whole_body_as_it_arrived()
+    {
+        const string json = """[{"to":"sms:+46701740605","text":"The first","sms_originator_text":"Acme"},{"to":"sms:+46701740606","text":"The second"}]""";
+
+        var job = CreateList(json);
+
+        job.Messages
+            .Select(message => message.Request.OriginatorText)
+            .Should().Equal("Acme", null);
+        job.Messages[0].Sms!.Sender.Display.Should().Be("Acme");
+        job.Messages.Should().AllSatisfy(message => message.RawRequest.Should().Be(json));
+    }
+
+    [Fact]
+    public void Each_send_object_of_a_list_is_scheduled_by_its_own_time()
+    {
+        var job = CreateList("""[{"to":"sms:+46701740605","text":"Later","scheduled_send_time":"2026-11-08T12:00:00Z"},{"to":"sms:+46701740606","text":"Now"}]""");
+
+        job.Messages[0].DueAt.Should().Be(new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero));
+        job.Messages[1].DueAt.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_list_of_one_send_object_to_one_recipient_takes_the_jobs_id()
+    {
+        var job = CreateList("""[{"to":"sms:+46701740605","text":"Hej"}]""");
+
+        job.Size.Should().Be(1);
+        job.Messages.Should().ContainSingle().Which.Id.Should().Be(job.JobId);
+    }
+
+    [Fact]
     public void The_header_goes_above_the_text_after_a_blank_line_and_the_parts_are_counted_on_all_three()
     {
         var message = Create("""{"to":"sms:+46701740605","text":"Hej","sms_header":"[Test]"}""").Messages.Single();
@@ -302,7 +352,16 @@ public sealed class MessageFactoryTests
         var request = SendRequestReader.Read(document.RootElement).Should().BeOfType<Accepted>().Subject.Request;
         var factory = new MessageFactory(_time, Options.Create(options ?? new EmulatorOptions()));
 
-        return factory.Create(request, "tester", json);
+        return factory.Create([request], "tester", json);
+    }
+
+    private SendJob CreateList(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var requests = SendRequestReader.Read(document.RootElement).Should().BeOfType<AcceptedList>().Subject.Requests;
+        var factory = new MessageFactory(_time, Options.Create(new EmulatorOptions()));
+
+        return factory.Create(requests, "tester", json);
     }
 
     private static string Json(object value) => JsonSerializer.Serialize(value);

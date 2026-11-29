@@ -13,19 +13,34 @@ internal sealed class MessageFactory(TimeProvider time, IOptions<EmulatorOptions
     /// <summary>K8 was seen to let a request's <c>sms_max_parts</c> hold over the user's setting either way.</summary>
     private readonly int _userMaxParts = options.Value.SmsMaxParts;
 
-    public SendJob Create(SendRequest request, string userName, string rawRequest)
+    /// <summary>One job for a body's requests: a send object's, or each of a list's, in its order.</summary>
+    public SendJob Create(IReadOnlyList<SendRequest> requests, string userName, string rawRequest)
     {
         var now = time.GetUtcNow();
         var jobId = Guid.CreateVersion1(now).ToString("N");
+        var size = requests.Sum(request => request.Recipients.Count);
+        var messages = requests
+            .SelectMany(request => CreateMessages(request, jobId, size == 1, userName, now, rawRequest))
+            .ToList();
+
+        return new SendJob(jobId, size, messages);
+    }
+
+    private List<Message> CreateMessages(
+        SendRequest request,
+        string jobId,
+        bool single,
+        string userName,
+        DateTimeOffset now,
+        string rawRequest)
+    {
         var (text, sms, smsWarnings) = CreateSms(request);
 
         var dueAt = request.ScheduledSendTime is { } scheduled && ScheduledTime.TryParse(scheduled, out var due) && due > now
             ? due.ToUniversalTime()
             : (DateTimeOffset?)null;
 
-        var size = request.Recipients.Count;
-        var single = size == 1;
-        var messages = request.Recipients
+        return request.Recipients
             .Select(recipient =>
             {
                 var isSms = recipient.Channel == MessageChannel.Sms;
@@ -56,8 +71,6 @@ internal sealed class MessageFactory(TimeProvider time, IOptions<EmulatorOptions
                 };
             })
             .ToList();
-
-        return new SendJob(jobId, size, messages);
     }
 
     /// <summary>What the request's SMS recipients share: the text as the phone shows it, the SMS part and the warnings.</summary>

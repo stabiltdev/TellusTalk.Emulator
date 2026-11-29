@@ -189,6 +189,31 @@ public sealed class ReadApiTests
     }
 
     [Fact]
+    public async Task Each_message_of_a_list_has_its_send_objects_fields_and_the_whole_body_as_its_request()
+    {
+        await using var emulator = new EmulatorFactory();
+        const string json = """[{"to":"sms:+46701740605","text":"The first","subject":"Acme"},{"to":"sms:+46701740606","text":"The second"}]""";
+        var jobId = await Send(emulator, json);
+
+        using var list = await Get(emulator, "/api/messages");
+
+        var messages = list.RootElement.GetProperty("messages")
+            .EnumerateArray()
+            .ToList();
+        messages.Should().HaveCount(2).And.AllSatisfy(message =>
+        {
+            message.GetProperty("jobId").GetString().Should().Be(jobId);
+            message.GetProperty("warnings")[0].GetProperty("code").GetString().Should().Be("body-is-a-list");
+            message.GetProperty("request").GetString().Should().Be(json);
+        });
+        messages
+            .Select(message => message.GetProperty("fields").GetProperty("text").GetString())
+            .Should().Equal("The second", "The first");
+        messages[0].GetProperty("fields").TryGetProperty("subject", out _).Should().BeFalse();
+        messages[1].GetProperty("fields").GetProperty("subject").GetString().Should().Be("Acme");
+    }
+
+    [Fact]
     public async Task A_message_on_another_channel_has_its_channel_and_address_and_no_sms_parts()
     {
         await using var emulator = new EmulatorFactory();

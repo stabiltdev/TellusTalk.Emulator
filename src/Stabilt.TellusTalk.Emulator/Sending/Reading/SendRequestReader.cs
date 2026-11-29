@@ -9,10 +9,6 @@ namespace Stabilt.TellusTalk.Emulator.Sending.Reading;
 /// </summary>
 internal static class SendRequestReader
 {
-    private const string ListOfSends =
-        "TellusTalk Emulator: the emulator takes one send object, not a list of them. TellusTalk itself takes a list as " +
-        "one job.";
-
     private const string NotAnAddress = "TellusTalk Emulator: 'to' must be an address or a list of addresses.";
 
     private const string RecipientObjects =
@@ -39,6 +35,12 @@ internal static class SendRequestReader
         ("group:", MessageChannel.Group),
     ];
 
+    private static readonly Warning ListBody = new(
+        WarningCodes.BodyIsAList,
+        null,
+        "The body is a list of send objects, which TellusTalk's specification does not define; TellusTalk takes the " +
+        "list as one job.");
+
     /// <summary>
     /// K8 reads JSON that does not parse, an empty body included, as an empty object. The document is disposed before
     /// the result returns, which <see cref="Read(JsonElement)"/> allows for by keeping copies of what it takes from it.
@@ -63,20 +65,46 @@ internal static class SendRequestReader
 
     /// <summary>
     /// A body that is no object K8 reads as an empty object when it is false by Python's truth test, and validates
-    /// otherwise; a list of objects, which it takes as one job, is the emulator's limit.
+    /// otherwise; a list of objects it takes as one job.
     /// </summary>
     public static ReadResult Read(JsonElement root)
     {
-        if (root.ValueKind != JsonValueKind.Object)
+        if (root.ValueKind == JsonValueKind.Object)
         {
-            if (PythonText.IsFalse(root))
-            {
-                return AsEmptyObject();
-            }
-
-            return BodyValidation.Errors(root) is { } errors ? new RefusedByValidation(errors) : new Refused(ListOfSends);
+            return ReadObject(root);
         }
 
+        if (PythonText.IsFalse(root))
+        {
+            return AsEmptyObject();
+        }
+
+        return BodyValidation.Errors(root) is { } errors ? new RefusedByValidation(errors) : ReadList(root);
+    }
+
+    /// <summary>
+    /// How K8 answers a list in which one object is refused was not seen; the first object refused refuses the list,
+    /// and nothing in it is caught.
+    /// </summary>
+    private static ReadResult ReadList(JsonElement root)
+    {
+        List<SendRequest> requests = [];
+        foreach (var item in root.EnumerateArray())
+        {
+            var read = ReadObject(item);
+            if (read is not Accepted { Request: var request })
+            {
+                return read;
+            }
+
+            requests.Add(request with { Warnings = [ListBody, .. request.Warnings] });
+        }
+
+        return new AcceptedList(requests);
+    }
+
+    private static ReadResult ReadObject(JsonElement root)
+    {
         var body = root.Deserialize<SendRequestBody>()!;
         if (SendRequestRules.Refusal(body) is { } refusedByTellusTalk)
         {

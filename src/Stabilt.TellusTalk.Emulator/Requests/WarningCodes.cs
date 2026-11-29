@@ -3,6 +3,7 @@ namespace Stabilt.TellusTalk.Emulator.Requests;
 /// <summary>The codes a test can assert on; the read API and the README publish them, so they never change.</summary>
 internal static class WarningCodes
 {
+    public const string BodyIsAList = "body-is-a-list";
     public const string UnknownField = "unknown-field";
     public const string WrongJsonType = "wrong-json-type";
     public const string MissingPrefix = "to-missing-prefix";

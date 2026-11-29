@@ -41,7 +41,7 @@ It sends nothing onward. Its only outgoing calls are the delivery reports to the
 | Platform | K8, `k8api.tellustalk.com` | The legacy platform, `api.tellustalk.com`; the HTTP-GET API; e-mail-to-SMS |
 | API | `POST /send/v1` | K8's other APIs |
 | Channel | SMS, with every field the specification defines for it; e-mail, fax, MMS, voice and groups, caught and listed | A view of their own, reports and hold-back for e-mail, fax, MMS, voice and groups; `log:` addresses, secure messages, signatures and payments, which are refused |
-| Body | JSON, and TellusTalk's refusals of a body it does not read as a send | XML and form bodies; a list of send objects as one job |
+| Body | JSON, a list of send objects as one job, and TellusTalk's refusals of a body it does not read as a send | XML and form bodies |
 | Delivery reports | JSON, XML or a form to http(s) URLs, automatically and on request | Reports by e-mail or SMS, other report formats, retries |
 | Replies | `reply_to` is kept and shown | Replies themselves |
 | Storage | In memory | Persistence: a restart empties the lists |
@@ -213,9 +213,12 @@ The emulator refuses:
   (`'str' object has no attribute 'pop'`). A list of objects, as the specification has it, passes. It comes before the
   refusals of the fields after `text`;
 - what it cannot record, each with a `text/plain` body that begins `TellusTalk Emulator:` and says it is the
-  emulator's limit: an XML or form body (`415`); and with a `400`, a list of send objects, which TellusTalk takes as one
-  job, recipient objects (the form secure messages and signatures take) as `to` or in it, a `to` list holding something
-  other than an address, and a `log:` recipient, which TellusTalk answers with a `log_href` the emulator cannot give.
+  emulator's limit: an XML or form body (`415`); and with a `400`, recipient objects (the form secure messages and
+  signatures take) as `to` or in it, a `to` list holding something other than an address, and a `log:` recipient, which
+  TellusTalk answers with a `log_href` the emulator cannot give.
+
+In a list of send objects, the first object refused refuses the list, with that object's answer, and nothing in the
+list is caught.
 
 A request K8 does not serve is answered as K8 answers it, with TellusTalk's headers and credentials or not: another
 method than `POST` on `send/v1` with `404`, `Allow: POST` and `Method not supported: <method>` as `text/plain`; and a
@@ -227,6 +230,7 @@ TellusTalk was seen to correct quietly, becomes a warning on the message, shown 
 
 | Code | When |
 |---|---|
+| `body-is-a-list` | A body that is a list of send objects, which no send schema defines; TellusTalk takes it as one job. |
 | `unknown-field` | A field no send schema defines; TellusTalk ignores it. |
 | `wrong-json-type` | A field of another JSON type than the schema's, such as `"sms_flash": "true"`. |
 | `to-missing-prefix` | A recipient without any channel's prefix; the emulator reads it as an SMS number. |
@@ -264,6 +268,11 @@ has an entry, come the lists of what TellusTalk could not use, every entry `{"ad
 ```json
 {"job_id":"5d656a5cdafd11f1ba39a2551b38e481","job_uuid":"5d656a5cdafd11f1ba39a2551b38e481","log_uuid":"5d656a5cdafd11f1ba39a2551b38e481","invalid_recipients":[{"address":"sms:+4670174062X","error":"Number Not Numeric"}],"job_size":1}
 ```
+
+A JSON list of send objects is one job, answered as a send to all their recipients: `job_size` counts the recipients
+of every object, `log_uuid` is there only when the list holds one object with one recipient, and each list of what
+TellusTalk could not use holds the entries of every object, in the list's order. Each object is read as a send of its
+own, with its own sender, text, schedule and report addresses.
 
 ## Duplicates
 
@@ -430,6 +439,7 @@ A message:
   number that is not numeric, a `+` alone or empty. Any other message has both `null`, and a message blocked for its
   number has `duplicateOf` `null`. A report attempt's `status` may be `blocked`.
 - A single recipient's message takes the job's id; each of several recipients gets an id of its own in the same job.
+  A message from a list of send objects has its own object's fields in `fields`, and the whole list in `request`.
 - `channel` is `sms`, `email`, `fax`, `mms`, `voice` or `group`. For another channel than SMS, `to` is its address
   after the prefix, `text` is the request's `text` as sent, and `sender` and `parts` are `null`.
 - `sender.shown` is what the phone shows. A name over 11 characters, from `sms_originator_text`, `subject` or a Sender

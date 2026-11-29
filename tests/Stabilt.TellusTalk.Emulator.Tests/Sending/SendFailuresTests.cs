@@ -242,6 +242,19 @@ public sealed class SendFailuresTests
     }
 
     [Fact]
+    public async Task A_list_of_send_objects_meets_the_failure_armed_for_a_number_any_of_them_sends_to()
+    {
+        await using var emulator = new EmulatorFactory();
+        await ArmFor(emulator, "+46701740606", new { status = 503 });
+
+        using var failed = await emulator.Send(
+            """[{"to":"sms:+46701740605","text":"The first"},{"to":"sms:+46701740606","text":"The second"}]""");
+
+        failed.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_failure_armed_for_a_number_is_spent_by_a_voice_mms_or_fax_send_to_it()
     {
         await using var emulator = new EmulatorFactory();

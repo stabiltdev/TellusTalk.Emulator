@@ -84,7 +84,7 @@ public sealed class MessageStoreTests
         var store = Store(retentionLimit: 3);
         var request = Request("""{"to":["sms:+46701740601","sms:+46701740602","sms:+46701740603","sms:+46701740604","sms:+46701740605"],"text":"Hej"}""");
 
-        store.Add(Factory().Create(request, "tester", "{}").Messages);
+        store.Add(Factory().Create([request], "tester", "{}").Messages);
 
         store.List()
             .Select(message => message.To.Address)
@@ -411,7 +411,7 @@ public sealed class MessageStoreTests
         var store = Store();
         var request = Request("""{"to":["sms:+46701740607","sms:+46701740607"],"text":"Hej"}""");
 
-        var stored = store.Add(Factory().Create(request, "tester", "{}").Messages);
+        var stored = store.Add(Factory().Create([request], "tester", "{}").Messages);
 
         stored[1].DuplicateOf.Should().Be(stored[0].Id);
     }
@@ -618,7 +618,7 @@ public sealed class MessageStoreTests
         var json = JsonSerializer.Serialize(fields);
 
         return Factory()
-            .Create(Request(json), user, json)
+            .Create([Request(json)], user, json)
             .Messages
             .Single();
     }
