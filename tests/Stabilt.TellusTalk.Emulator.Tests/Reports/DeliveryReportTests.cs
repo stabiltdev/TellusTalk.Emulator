@@ -90,6 +90,38 @@ public sealed class DeliveryReportTests
         root.GetProperty("echo").GetProperty("probe").GetString().Should().Be("D1");
     }
 
+    [Theory]
+    [InlineData("sms:+4670174068X", "txtNUMBER_NOT_NUMERIC")]
+    [InlineData("sms:+46 70 174 06 8X", "txtNUMBER_NOT_NUMERIC")]
+    [InlineData("sms:+", "txtNOT_A_NUMBER")]
+    [InlineData("sms:", "txtMISSING_ADDRESS")]
+    public void A_number_K8_blocks_is_reported_blocked_with_the_address_as_sent(string address, string code)
+    {
+        var message = Message(JsonSerializer.Serialize(new { to = address, text = "Probe V31c: a number K8 blocks." }));
+
+        using var report = Serialize(DeliveryReport.For(message, ReportStatus.Blocked, _time.GetUtcNow()));
+
+        report.RootElement
+            .EnumerateObject()
+            .Select(field => field.Name)
+            .Should().Equal(
+                "log_status", "log_status_code", "failed_reason", "article_id", "to_protocol", "to_address", "to_name",
+                "from_address", "from_name", "subject", "text", "html", "echo", "quantity", "log_uuid", "conversation_uuid",
+                "job_uuid", "report_time", "failed_details", "text_linebreaksbr", "template_optional_line");
+
+        var root = report.RootElement;
+        root.GetProperty("log_status").GetString().Should().Be("txtBLOCKED");
+        root.GetProperty("log_status_code").GetInt32().Should().Be(1);
+        root.GetProperty("failed_reason").GetString().Should().Be($"txtFAILED_REASON: {code}, {address}");
+        root.GetProperty("failed_details").GetString().Should().Be(address);
+        root.GetProperty("to_address").ValueKind.Should().Be(JsonValueKind.Null);
+        root.GetProperty("subject").ValueKind.Should().Be(JsonValueKind.Null);
+        root.GetProperty("echo").ValueKind.Should().Be(JsonValueKind.Null);
+        root.GetProperty("report_time").ValueKind.Should().Be(JsonValueKind.Null);
+        root.GetProperty("text").GetString().Should().Be("Probe V31c: a number K8 blocks.");
+        root.GetProperty("quantity").GetInt32().Should().Be(1);
+    }
+
     [Fact]
     public void Quantity_counts_the_parts()
     {

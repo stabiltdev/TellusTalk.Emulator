@@ -38,7 +38,8 @@ internal static class SenderResolver
     /// <c>replysms</c> shows the account's reply number whatever the user's Sender setting says. <c>text</c>, <c>number</c>
     /// and <c>subject</c> show their field, which a request that gets here holds as a string, and non-empty when it named
     /// the source; an empty one that TellusTalk chose shows the reply number instead. So does a <c>number</c> that
-    /// is not <c>+</c> and digits: K8 sent the reply number for <c>Acme</c>.
+    /// is not <c>+</c> and digits: K8 sent the reply number for <c>Acme</c>. A name is shown as <see cref="SenderName"/>
+    /// cuts it.
     /// </summary>
     public static ShownSender Resolve(SendRequest request, SenderSettings settings)
     {
@@ -58,13 +59,22 @@ internal static class SenderResolver
 
     private static ShownSender FromSetting(SenderSettings settings) => settings.Sender switch
     {
-        { Kind: SmsSenderKind.Text or SmsSenderKind.Number, Value: { } shown } => Shown(shown, AccountSource, fromAccount: true),
+        { Kind: SmsSenderKind.Text, Value: { } text } => Named(text, AccountSource, fromAccount: true),
+        { Kind: SmsSenderKind.Number, Value: { } number } => Shown(number, AccountSource, fromAccount: true),
         { Kind: SmsSenderKind.ReplySms or SmsSenderKind.Subject } => ReplyNumber(settings, AccountSource),
         var other => throw new InvalidOperationException($"The Sender setting '{other.Kind}' has no way to be shown."),
     };
 
     private static ShownSender FromField(string shown, string source, SenderSettings settings) =>
-        shown.Length == 0 ? ReplyNumber(settings, source) : Shown(shown, source, fromAccount: false);
+        shown.Length == 0 ? ReplyNumber(settings, source) : Named(shown, source, fromAccount: false);
+
+    /// <summary>
+    /// Only a name is cut, never a number. The kind is the whole text's, so a name whose first 11 characters are
+    /// <c>+</c> and digits stays a name.
+    /// </summary>
+    private static ShownSender Named(string text, string source, bool fromAccount) => PhoneNumbers.IsPlusDigits(text)
+        ? new(text, SenderKind.Number, source, fromAccount)
+        : new(SenderName.Shown(text), SenderKind.Name, source, fromAccount);
 
     private static ShownSender ReplyNumber(SenderSettings settings, string source) =>
         Shown(settings.ReplyNumber, source, fromAccount: true);

@@ -13,6 +13,12 @@ from PTS's range for fiction, and no account is named.
   `WWW-Authenticate`, and the text "The server could not verify that you are authorized to access the URL requested.
   You either supplied the wrong credentials (e.g. a bad password), or your browser doesn't understand how to supply
   the credentials required." The answer carries the same headers as every other answer to a send.
+- **2026-11-29:** a user K8 does not know, and a known user with a wrong password → `401` with `Content-Type:
+  text/plain; charset=utf-8`, no `WWW-Authenticate`, and as the body a JSON string followed by a line break, which
+  holds `{"trademark":"tellustalk","host":"k8api.tellustalk.com","acl_dict":{"webpages:PUBLIC":"get,post"},"session_time":"2026-11-29T01:37:25.462Z","expiration_time":"2026-11-29T02:37:25.462Z","error":"Missing user probe-unknown-user or wrong password"}`,
+  the user name as given and `expiration_time` an hour after `session_time`. Its `Content-Length` was 275 for the
+  made-up user, one byte more than the text recorded and its line break, and one less for the known user's shorter
+  name. Neither left a row in the admin's log.
 
 ### The answer to a send
 
@@ -43,6 +49,15 @@ from PTS's range for fiction, and no account is named.
 - **2026-11-17:** a `group:` recipient in seven forms (`box.` and an address book's id, a label, the id alone, the
   address book's alias, its name, `template.` and a template's id, and the template's whole address) → each `200` with
   `job_size` `1` and `log_uuid` the job's id, logged once as Awaiting Send (10); nothing reached a member.
+
+### What K8 does not serve
+
+- **2026-11-29:** `GET /send/v1` with credentials → `404` with `Content-Type: text/plain` without a charset,
+  `Allow: POST`, and the text "Method not supported: GET".
+- **2026-11-29:** `POST /send/v2` with credentials → `404` with `Content-Type: text/html; charset=utf-8` and Werkzeug's
+  description of a 404, "The requested URL was not found on the server. If you entered the URL manually please check
+  your spelling and try again." Both answers carried the headers of every other answer, and neither left a row in the
+  admin's log.
 
 ### Requests K8 accepts that the specification forbids
 
@@ -94,6 +109,13 @@ from PTS's range for fiction, and no account is named.
 - **2026-11-25:** both in one text, from a test user → a real phone showed the text exactly as sent, with no link in
   place of either.
 
+### Flash SMS
+
+- **2026-11-29:** `sms_flash: true` → an iPhone showed the text in a dialog over the screen, with a button to dismiss
+  it and no sender; the admin's log did not mark the message as flash.
+- **2026-11-29:** `"sms_flash": "true"` → the same; `"sms_flash": "false"` → an ordinary SMS. So K8 does not read the
+  string by Python's truth test.
+
 ### Scheduled sends
 
 - **2026-11-24:** three sends scheduled for the same wall time, one without an offset, one with `Z` and one with
@@ -126,6 +148,15 @@ from PTS's range for fiction, and no account is named.
   `traceparent`, and no `tracestate`. No report whose settings named no `traceparent` has carried one, so K8 adds no
   trace context of its own.
 - **2026-11-28:** report addresses of 345 and 2,125 characters → accepted, and each report posted to the whole path.
+- **2026-11-29:** a report address whose settings name `content_type: application/xml` → a `POST` with
+  `Content-Type: application/xml`, no charset and no XML declaration: `<root>` holding the JSON report's fields in its
+  order, each as an element, `null` and `""` both an empty element written `<to_name />`, `echo`'s object
+  `{"probe": "V31a"}` as `<echo><probe>V31a</probe></echo>`, and `report_time` written `2026-11-29T01:36:27.813+00:00Z`
+  where the JSON report writes `…813Z`. The other headers were those of a JSON report.
+- **2026-11-29:** a report address whose settings name `content_type: application/x-www-form-urlencoded` → a `POST`
+  with `Content-Type: application/x-www-form-urlencoded`: the report's fields with their names in alphabetical order,
+  `null` and `""` both empty, a space as `+`, `echo` as Python's `json.dumps` of the object, `{"probe": "V31b"}` with a
+  space after the colon, and `report_time` as in the XML report.
 - **2026-11-24:** a report → a row of its own in the admin's log: article HTTP Sent, `to_address` the URL, subject
   "Delivery Report", the send's `job_uuid` and a `log_uuid` of its own.
 - **2026-11-24:** a receiver that answers `500`, or `401` → the report failed at once, and the admin's log showed
@@ -139,10 +170,26 @@ from PTS's range for fiction, and no account is named.
 - **2026-11-25:** a receiver that answers `204 No Content` → the report failed, and the admin's log showed Delivery
   Failed (21) with `failed_reason` `HTTPError: Error Code: 204` and `reason: No Content` on a second line. Nothing was
   sent again within an hour.
+- **2026-11-29:** a receiver that answers `201` → the admin's log showed the report Delivery Success (22); one that
+  answers `202` → Delivery Failed (21), with `failed_reason` `HTTPError: Error Code: 202` and `reason: Accepted` on a
+  second line.
+- **2026-11-29:** a send to `sms:+4670174068X` with a URL in `report_to` → a JSON report about 0.3 seconds after the
+  send, with `log_status` `txtBLOCKED`, `log_status_code` `1`, `failed_reason`
+  `txtFAILED_REASON: txtNUMBER_NOT_NUMERIC, sms:+4670174068X`, `failed_details` `sms:+4670174068X`, and `to_address` and
+  `report_time` `null`. The request had no `subject` or `echo`, and both were `null`. The other fields were those of
+  every report, and the admin's log showed the report's own row Delivery Success (22).
+- **2026-11-29:** a report to an https URL on a host under `.invalid` → Delivery Failed (21) a second after the report's
+  row, with `failed_reason`
+  `RequestError: OSError (type=ClientConnectorDNSError; ex=-2 Cannot connect to host <host>:443 ssl:default [Name or service not known]), url: `
+  and the URL.
 - **2026-11-24:** an SMS with an `html` of its own → a report whose `html` was the text, not the request's `html`.
 - **2026-11-24:** an SMS with `attachments` of one file → accepted; the report's `text` was the text alone, `quantity`
   `1`, and the admin's log listed the attachment's name.
 - **2026-11-25:** an SMS with an `html` of its own and an attachment → a real phone showed the text alone.
+- **2026-11-29:** an SMS with `sms_validity_time: 60`, and one without it, to a phone switched off for ten minutes → the
+  admin's log showed each as Awaiting Report (20); both arrived when the phone came on, about ten and a half minutes
+  after the sends, and each got one report, delivered, then. No report came before it.
+- **2026-11-29:** a test user's settings offered no preliminary report.
 
 ### The user's report recipients
 
@@ -161,6 +208,8 @@ message or Failed with message) and an address, and one language for them all.
 
 - **2026-11-07:** a send without sender fields → the phone did not show the specification's `replysms` default; it
   showed what the account's Sender setting said (see the user's Sender setting below).
+- **2026-11-29:** `sms_originator_text` of 12 and of 16 characters, and a `subject` of 13 characters as the sender → an
+  iPhone showed the first 11 characters of each, and the admin's log showed each whole as the sender.
 
 ### The user's Sender setting
 
@@ -252,6 +301,23 @@ for the sender fields.
 - **2026-11-17:** each refusal of these fields but `billing_id`'s → a row in the admin's log, Blocked (1), with the
   refusal's text as `failed_reason`. The refusal of `billing_id` and the `500`s had no row.
 
+### Bodies K8 does not read as a send
+
+- **2026-11-29:** JSON without its closing brace, and an empty body, each as `application/json` → `400` with
+  `Content-Type: text/html; charset=utf-8` and `key: to is missing or empty`, as for a body without `to`. The admin's
+  log had a row for each, Blocked (1), with that text as `failed_reason` and `failed_details` `{}`; so K8 read both as
+  an empty object, and both counted toward the user's dispatches.
+- **2026-11-29:** a JSON list of two strings → `400` with `Content-Type: application/json` without a charset, and
+  errors in the form of pydantic, a Python validator, followed by a line break:
+  `[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":["sms:+46701740692","Probe V33d: a JSON list."]},{"type":"dict_type","loc":["list[dict[any,any]]",0],"msg":"Input should be a valid dictionary","input":"sms:+46701740692"},{"type":"dict_type","loc":["list[dict[any,any]]",1],"msg":"Input should be a valid dictionary","input":"Probe V33d: a JSON list."}]`,
+  the list written without the spaces it was sent with. So K8 validates a body as an object or a list of objects.
+- **2026-11-29:** a JSON body of 71 bytes as `text/plain` → the same kind of `400`, with an error for the object and
+  one of type `list_type`, `Input should be a valid list`, for the list, each with
+  `"input":"<Excluded bytes:len=71>"`. So K8 did not read the body as JSON.
+- **2026-11-29:** a JSON list of two send objects → `200` with `job_id`, `job_uuid` and `job_size` `2`, without
+  `log_uuid`: one job for both, as a send to two recipients is answered.
+- **2026-11-29:** the validator's refusals → no row in the admin's log.
+
 ### Duplicates
 
 Observed with fresh test users sending to numbers from PTS's range for fiction, each with `report_to` on a local
@@ -330,16 +396,45 @@ is settled when someone observes the real thing.
 - What a report's `text` is for an empty `subject`; the emulator takes it as no subject.
 - What else TellusTalk refuses, apart from a missing `Authorization`, the sender fields and the fields above, and with
   what text.
-- What K8 answers when it fails for a reason of its own: the `4xx` and `5xx` a test arms are plain text with the reason
-  phrase, as the specification shows them.
-- What the phone shows for a sender name over 11 characters, and whether `"sms_flash": "true"` sends a flash SMS.
+- How K8 reads JSON that is false by Python's truth test, such as `null`, `[]` or `""`, and an empty body of another
+  type than JSON; the emulator reads each as an empty object, as K8 read JSON that does not parse.
+- What K8 does with a body of another type than JSON, XML, a form and `text/plain`, or without a type; the emulator
+  hands its bytes to the validator, as K8 did for `text/plain`.
+- How K8 writes a value in its validator's errors that is no ASCII string, such as a decimal or a letter such as `å`;
+  the emulator writes it as it writes the answer to a send.
+- What K8 answers another method than `GET` and `POST` on `send/v1`, and a method or a path it does not serve without
+  credentials; the emulator answers every other method as `GET`, and a path as `send/v2`, credentials or not.
+- What K8 answers when it fails for a reason of its own: the `4xx` and `5xx` a test arms, but for `401` and `404`, are
+  plain text with the reason phrase, as the specification shows them.
+- What the byte is that K8's `401` for wrong credentials held beyond the text recorded and its line break, and whether
+  its `host` is the host the request was made to or always K8's own; the emulator gives the text and the line break,
+  and names the request's host.
+- Whether a phone shows only the first 11 characters of a longer name that the user's Sender setting Text gives, and
+  how it counts a character outside the GSM alphabet; the emulator cuts a name from `sms_originator_text`, `subject` or
+  that setting to its first 11 code points, and never what a number field, a Number setting or the reply number gives.
+- Whether K8 sends another value of `sms_flash` as flash, such as `1`, which it accepts, `"True"` or `"yes"`; the
+  emulator marks `true` and `"true"` only.
 - How TellusTalk treats the other rules the warnings cover.
-- What a reply contains, whether any report comes before the final one, and which other values a report's status
-  takes.
-- What a report in another `content_type` holds.
-- Whether a receiver's status other than `200`, `204`, `401` and `500` fails a report, such as `201` or `202`, and what
-  K8's log gives for a receiver it cannot reach; the emulator takes every status but `200` to fail a report, and gives
-  no `failedReason` for a receiver it cannot reach.
+- What a reply contains.
+- Which values a report's status takes besides `txtDELIVERED`, `txtDELIVERY_FAILED` and `txtBLOCKED`, and what
+  TellusTalk's preliminary report is; the emulator sends those three, one report per message, whatever
+  `sms_validity_time` says.
+- How K8 writes in an XML report an `echo` that is not an object of strings, characters outside ASCII, and an `echo`
+  key that is no XML name; the emulator writes what Python's ElementTree writes by default, as K8's empty elements
+  suggest: an object as elements, a repeated key's last value at its first place, a key as written, and characters
+  outside ASCII as references such as `&#229;`. Any other value goes in as Python's `str()`, since ElementTree takes
+  text alone.
+- How K8 writes in a form report an `echo` that is not an object of strings, and characters outside ASCII; the
+  emulator writes what Python's `urlencode` and `json.dumps` would: an object or a list as `json.dumps` writes it, with
+  characters outside ASCII as `\uXXXX` escapes, any other value as Python's `str()`, and every character of the form
+  outside letters, digits and `_.-~` percent-escaped as UTF-8.
+- Whether K8 matches a report address's `content_type` regardless of case, and what it does with one it does not
+  write, such as `text/xml`; the emulator matches regardless of case, and records any other as not sent.
+- Whether a receiver's status other than `200`, `201`, `202`, `204`, `401` and `500` fails a report, such as `203`; the
+  emulator takes every status but `200` and `201` to fail a report.
+- What K8's log gives for a receiver it cannot reach for another reason than a host that does not resolve, such as a
+  refused connection or a certificate it does not trust, and for an `http://` host that does not resolve; the emulator
+  gives no `failedReason` for the first, and the text above with the URL's port for the second.
 - Whether an absent `subject` and `subject: ""` count as the same in the key of a duplicate; the emulator takes them as
   the same.
 - Duplicates on channels other than SMS, and what their key is; a log of 2026-11-14 showed an e-mail held back 36 seconds
@@ -364,7 +459,10 @@ is settled when someone observes the real thing.
   as K8 was seen to write a `+`, and escapes some others as `\u` sequences, among them an emoji and a space other than
   U+0020, such as U+00A0.
 - Whether a number K8 blocks counts for the duplicate rule, as an original or as a duplicate; the emulator does neither.
-- Whether a number K8 blocks gets a delivery report, and in what form; the emulator sends none (issue #31).
+- The report of a number K8 blocks as `txtNOT_A_NUMBER` or `txtMISSING_ADDRESS`, whether such a report carries `echo`
+  and `subject`, and what its `failed_details` holds for a number written with spaces; the emulator writes the form
+  observed for `txtNUMBER_NOT_NUMERIC` with K8's log code, carries `echo` and `subject` as every report does, and writes
+  the address as sent.
 - What a local number such as `0701740698` as `sms_originator_number` shows as the sender, and what `"Acme"` shows
   beside a named source `number`; the emulator shows the reply number for every `number` that is not `+` and digits.
   On 2026-11-24 the admin's log showed `0701740698` and `46701740698` as the sender as written.
@@ -373,6 +471,8 @@ is settled when someone observes the real thing.
   such as an e-mail with `html` and no `text`; the emulator does.
 - When a held-back send that was itself scheduled reports: at once, or when it would have fallen due; the emulator
   reports it at once, as blocked, and never releases it.
+- When a scheduled send to a number K8 blocks reports: at once, or when it would have fallen due; the emulator reports
+  it at once, as blocked.
 - Whether `sms_character_set`, `sms_format`, `sms_udh`, `sms_originator_source` or `sms_originator_number` are part of
   the key of a duplicate; none was varied alone, and the emulator does not compare them.
 - Whether a scheduled send is checked again when it falls due; the emulator checks a send only when it is received.

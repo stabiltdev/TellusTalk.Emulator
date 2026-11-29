@@ -6,16 +6,68 @@ namespace Stabilt.TellusTalk.Emulator.Tests.Sending.Reading;
 
 public sealed class SendRequestReaderTests
 {
-    [Fact]
-    public void JSON_that_does_not_parse_is_refused()
+    [Theory]
+    [InlineData("{\"to\": \"sms:+46701740692\", \"text\": \"Probe V33c: JSON without its closing brace.\"")]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void JSON_that_does_not_parse_and_an_empty_body_are_read_as_an_empty_object_as_k8_does(string body)
     {
-        Read("{").Should().Be(new Refused("TellusTalk Emulator: the request body is not valid JSON."));
+        Read(body).Should().Be(new RefusedByTellusTalk("key: to is missing or empty"));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("false")]
+    [InlineData("0")]
+    [InlineData("\"\"")]
+    [InlineData("[]")]
+    public void A_body_that_is_false_by_Pythons_truth_test_is_read_as_an_empty_object(string body)
+    {
+        Read(body).Should().Be(new RefusedByTellusTalk("key: to is missing or empty"));
     }
 
     [Fact]
-    public void A_body_that_is_not_an_object_is_refused()
+    public void A_list_that_is_not_of_objects_is_refused_with_k8s_validation_errors()
     {
-        Read("""["sms:+46701740605"]""").Should().Be(new Refused("TellusTalk Emulator: the request body must be a JSON object."));
+        Read("""["sms:+46701740692", "Probe V33d: a JSON list."]""").Should().Be(new RefusedByValidation(
+            """[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":["sms:+46701740692","Probe V33d: a JSON list."]},{"type":"dict_type","loc":["list[dict[any,any]]",0],"msg":"Input should be a valid dictionary","input":"sms:+46701740692"},{"type":"dict_type","loc":["list[dict[any,any]]",1],"msg":"Input should be a valid dictionary","input":"Probe V33d: a JSON list."}]"""));
+    }
+
+    [Fact]
+    public void A_list_is_refused_with_an_error_for_each_item_that_is_not_an_object()
+    {
+        Read("""[{"to":"sms:+46701740605","text":"Hej"},5]""").Should().Be(new RefusedByValidation(
+            """[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":[{"to":"sms:+46701740605","text":"Hej"},5]},{"type":"dict_type","loc":["list[dict[any,any]]",1],"msg":"Input should be a valid dictionary","input":5}]"""));
+    }
+
+    [Theory]
+    [InlineData("\"Hej\"", "\"Hej\"")]
+    [InlineData("5", "5")]
+    [InlineData("true", "true")]
+    public void A_body_that_is_neither_an_object_nor_a_list_is_refused_with_k8s_validation_errors(string body, string input)
+    {
+        Read(body).Should().Be(new RefusedByValidation(
+            $$"""[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":{{input}}},{"type":"list_type","loc":["list[dict[any,any]]"],"msg":"Input should be a valid list","input":{{input}}}]"""));
+    }
+
+    [Fact]
+    public void A_list_of_send_objects_is_refused_as_the_emulators_limit()
+    {
+        Read("""[{"to":"sms:+46701740605","text":"Hej"},{"to":"sms:+46701740606","text":"Hej"}]""").Should().Be(new Refused(
+            "TellusTalk Emulator: the emulator takes one send object, not a list of them. TellusTalk itself takes a list as one job."));
+    }
+
+    [Fact]
+    public void A_body_k8_does_not_parse_is_refused_with_its_validation_errors_for_its_bytes()
+    {
+        SendRequestReader.ReadUnparsed(71).Should().Be(new RefusedByValidation(
+            """[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":"<Excluded bytes:len=71>"},{"type":"list_type","loc":["list[dict[any,any]]"],"msg":"Input should be a valid list","input":"<Excluded bytes:len=71>"}]"""));
+    }
+
+    [Fact]
+    public void An_empty_body_k8_does_not_parse_is_read_as_an_empty_object()
+    {
+        SendRequestReader.ReadUnparsed(0).Should().Be(new RefusedByTellusTalk("key: to is missing or empty"));
     }
 
     [Theory]
@@ -511,6 +563,46 @@ public sealed class SendRequestReaderTests
 
         request.Warnings.Should().ContainSingle().Which.Should().Match<Warning>(warning => warning.Code == WarningCodes.WrongJsonType && warning.Field == "sms_flash");
         request.Fields["sms_flash"].GetString().Should().Be("true");
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public void The_strings_true_and_false_in_sms_flash_are_warned_about_with_how_TellusTalk_reads_them(string value, bool flash)
+    {
+        var request = Accepted($$"""{"to":"sms:+46701740605","text":"Hej","sms_flash":"{{value}}"}""");
+
+        request.Flash.Should().Be(flash);
+        request.Warnings.Should().ContainSingle().Which.Should().Be(new Warning(
+            WarningCodes.WrongJsonType,
+            "sms_flash",
+            $"'sms_flash' should be true or false; TellusTalk reads the string \"{value}\" as {value}."));
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    [InlineData("null", false)]
+    [InlineData("1", false)]
+    [InlineData("\"True\"", false)]
+    [InlineData("\"yes\"", false)]
+    public void Flash_is_what_TellusTalk_was_seen_to_send_as_flash(string value, bool flash)
+    {
+        Accepted($$"""{"to":"sms:+46701740605","text":"Hej","sms_flash":{{value}}}""").Flash.Should().Be(flash);
+    }
+
+    [Fact]
+    public void A_request_without_sms_flash_is_no_flash()
+    {
+        Accepted("""{"to":"sms:+46701740605","text":"Hej"}""").Flash.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Another_string_in_sms_flash_is_warned_about_as_read_in_a_way_unknown()
+    {
+        Accepted("""{"to":"sms:+46701740605","text":"Hej","sms_flash":"yes"}""")
+            .Warnings.Should().ContainSingle().Which.Text.Should().Be(
+                "'sms_flash' should be true or false; TellusTalk accepts the request, but how it reads the value is unknown.");
     }
 
     [Fact]

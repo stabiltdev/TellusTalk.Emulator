@@ -208,12 +208,8 @@
                 <text> Due </text><time datetime="@PageTime.Iso(due)">@PageTime.Fallback(due)</time><text>.</text>
             }</p>;
 
-    /// <summary>
-    /// Only <c>true</c> marks it: whether K8 sends another value it accepts, such as <c>"true"</c>, as flash has not been
-    /// seen.
-    /// </summary>
     private static RenderFragment FlashMark(Message message) =>
-        @<text>@if (message.Sms is not null && message.Request.Body.SmsFlash.ValueKind == JsonValueKind.True)
+        @<text>@if (message.Sms is not null && message.Request.Flash)
             {
                 <span class="flash-mark" role="img" aria-label="Flash SMS" title="Flash SMS"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M9.6 1 3 9.2h4.4L6.4 15l6.6-8.2H8.6z" fill="currentColor"/></svg></span>
             }</text>;
