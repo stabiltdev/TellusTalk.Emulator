@@ -6,9 +6,9 @@ using System.Text.Json.Serialization;
 namespace Stabilt.TellusTalk.Emulator.Sending.HttpResults;
 
 /// <summary>
-/// K8's text for a user it does not know or a wrong password: a JSON object that names the user in its error, written
-/// once more as a JSON string, then a line break. The emulator takes any credentials, so only a <c>401</c> a test arms
-/// gives it.
+/// K8's text for a user it does not know or a wrong password: a JSON object that names the user in its error, followed
+/// by a line break, written once more as a JSON string, so the line break is the escape <c>\n</c> inside its quotes.
+/// The emulator takes any credentials, so only a <c>401</c> a test arms gives it.
 /// </summary>
 internal static class WrongCredentials
 {
@@ -33,7 +33,7 @@ internal static class WrongCredentials
             Time(at.AddHours(1)),
             $"Missing user {userName} or wrong password");
 
-        return JsonSerializer.Serialize(JsonSerializer.Serialize(refusal, Options), Options) + "\n";
+        return JsonSerializer.Serialize(JsonSerializer.Serialize(refusal, Options) + "\n", Options);
     }
 
     private static string Time(DateTimeOffset at) =>

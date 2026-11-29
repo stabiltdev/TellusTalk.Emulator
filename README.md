@@ -485,8 +485,8 @@ emulator. Without a number, `PUT /api/send-failures` arms failures for any send,
 - A `PUT` replaces what was armed for its number, or for any send.
 - A failing send is answered with the status, its reason phrase as `text/plain`, such as `Service Unavailable`, and
   TellusTalk's headers, and nothing is recorded. A `401` is answered as TellusTalk answers wrong credentials: as
-  `text/plain`, a JSON string of an object whose `error` is `Missing user <user> or wrong password`, with the request's
-  user name and its host as `host`. A `404` is answered as TellusTalk answers a path it does not serve.
+  `text/plain`, a JSON string that holds an object, whose `error` is `Missing user <user> or wrong password`, and a
+  line break after it, with the request's user name and its host as `host`. A `404` is answered as TellusTalk answers a path it does not serve.
 - Failures for any send are spent before the request is read. A number's are spent once it is read, by the first
   recipient in `to` that has any, on `sms:`, `mms:`, `voice:` or `fax:` alike; a send spends one failure at most,
   whatever its recipients.
