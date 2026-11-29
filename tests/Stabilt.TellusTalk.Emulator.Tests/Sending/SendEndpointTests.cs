@@ -138,6 +138,68 @@ public sealed class SendEndpointTests
         await response.ShouldCarryTellusTalksHeadersAndAContentLength();
     }
 
+    [Theory]
+    [InlineData("GET")]
+    [InlineData("PUT")]
+    [InlineData("PATCH")]
+    [InlineData("DELETE")]
+    public async Task Another_method_than_POST_on_send_v1_is_answered_404_as_k8_answers_a_GET(string method)
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await Request(emulator, new HttpMethod(method), "/send/v1");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/plain");
+        response.Content.Headers.Allow.Should().Equal("POST");
+        (await Body(response)).Should().Be($"Method not supported: {method}");
+        await response.ShouldCarryTellusTalksHeadersAndAContentLength();
+    }
+
+    [Fact]
+    public async Task Another_method_on_send_v1_is_answered_404_without_credentials_too()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await Request(emulator, HttpMethod.Get, "/send/v1", user: null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Body(response)).Should().Be("Method not supported: GET");
+    }
+
+    [Theory]
+    [InlineData("POST", "/send/v2")]
+    [InlineData("GET", "/send")]
+    [InlineData("POST", "/sms/send")]
+    public async Task A_path_k8_does_not_serve_is_answered_404_with_k8s_text_as_html(string method, string path)
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await Request(emulator, new HttpMethod(method), path);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be(
+            "The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.");
+        response.Content.Headers.ContentLength.Should().Be(120);
+        await response.ShouldCarryTellusTalksHeadersAndAContentLength();
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/unknown", HttpStatusCode.NotFound)]
+    [InlineData("POST", "/api/messages", HttpStatusCode.MethodNotAllowed)]
+    [InlineData("POST", "/", HttpStatusCode.MethodNotAllowed)]
+    [InlineData("GET", "/css/unknown.css", HttpStatusCode.NotFound)]
+    public async Task The_emulators_own_paths_keep_the_frameworks_answers(string method, string path, HttpStatusCode status)
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await Request(emulator, new HttpMethod(method), path);
+
+        response.StatusCode.Should().Be(status);
+        response.Headers.Contains("X-Request-Id").Should().BeFalse();
+    }
+
     [Fact]
     public async Task A_send_to_other_channels_only_is_answered_and_each_recipient_stored()
     {
@@ -437,6 +499,22 @@ public sealed class SendEndpointTests
             Content = new StringContent(Probe, Encoding.UTF8, "application/json"),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue(scheme, parameter);
+
+        return await client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    private static async Task<HttpResponseMessage> Request(EmulatorFactory emulator, HttpMethod method, string path, string? user = "tester")
+    {
+        using var client = emulator.CreateClient();
+        using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative))
+        {
+            Content = method == HttpMethod.Get ? null : new StringContent(Probe, Encoding.UTF8, "application/json"),
+        };
+
+        if (user is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:secret")));
+        }
 
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }

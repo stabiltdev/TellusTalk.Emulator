@@ -11,4 +11,8 @@ internal static class Refusals
     public static TellusTalkError TellusTalkError(string text) => new(text);
 
     public static EmulatorLimit EmulatorLimit(int statusCode, string text) => new(statusCode, text);
+
+    public static TellusTalkMethodNotSupported MethodNotSupported(string method) => new(method);
+
+    public static TellusTalkNotFound NotFound() => new();
 }

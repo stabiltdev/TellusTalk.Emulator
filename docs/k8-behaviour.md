@@ -44,6 +44,15 @@ from PTS's range for fiction, and no account is named.
   address book's alias, its name, `template.` and a template's id, and the template's whole address) → each `200` with
   `job_size` `1` and `log_uuid` the job's id, logged once as Awaiting Send (10); nothing reached a member.
 
+### What K8 does not serve
+
+- **2026-11-29:** `GET /send/v1` with credentials → `404` with `Content-Type: text/plain` without a charset,
+  `Allow: POST`, and the text "Method not supported: GET".
+- **2026-11-29:** `POST /send/v2` with credentials → `404` with `Content-Type: text/html; charset=utf-8` and Werkzeug's
+  description of a 404, "The requested URL was not found on the server. If you entered the URL manually please check
+  your spelling and try again." Both answers carried the headers of every other answer, and neither left a row in the
+  admin's log.
+
 ### Requests K8 accepts that the specification forbids
 
 - **2026-11-07:** a send with a field no schema defines → accepted, and the field is ignored.
@@ -330,6 +339,8 @@ is settled when someone observes the real thing.
 - What a report's `text` is for an empty `subject`; the emulator takes it as no subject.
 - What else TellusTalk refuses, apart from a missing `Authorization`, the sender fields and the fields above, and with
   what text.
+- What K8 answers another method than `GET` and `POST` on `send/v1`, and a method or a path it does not serve without
+  credentials; the emulator answers every other method as `GET`, and a path as `send/v2`, credentials or not.
 - What K8 answers when it fails for a reason of its own: the `4xx` and `5xx` a test arms are plain text with the reason
   phrase, as the specification shows them.
 - What the phone shows for a sender name over 11 characters, and whether `"sms_flash": "true"` sends a flash SMS.

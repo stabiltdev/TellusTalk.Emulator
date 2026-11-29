@@ -24,6 +24,6 @@ internal abstract class TextResult(int statusCode, string contentType, string te
 
     object? IValueHttpResult.Value => Value;
 
-    public Task ExecuteAsync(HttpContext httpContext) =>
+    public virtual Task ExecuteAsync(HttpContext httpContext) =>
         TypedResults.Text(Value, ContentType, statusCode: StatusCode).ExecuteAsync(httpContext);
 }

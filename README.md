@@ -44,7 +44,7 @@ It sends nothing onward. Its only outgoing calls are the delivery reports to the
 | Delivery reports | JSON to http(s) URLs, automatically and on request | Reports by e-mail or SMS, other report formats, retries |
 | Replies | `reply_to` is kept and shown | Replies themselves |
 | Storage | In memory | Persistence: a restart empties the lists |
-| Failures | TellusTalk's own `401`, its `400` refusals of fields and its `500` for `attachments`, refusals of what the emulator cannot record, and a list of `4xx` and `5xx`, late if asked, for the next sends to any number or to one, on request | Dropped connections |
+| Failures | TellusTalk's own `401`, its `400` refusals of fields, its `500` for `attachments` and its `404` for another method or path, refusals of what the emulator cannot record, and a list of `4xx` and `5xx`, late if asked, for the next sends to any number or to one, on request | Dropped connections |
 
 ## Running it
 
@@ -208,6 +208,11 @@ The emulator refuses:
   emulator's limit: a body that is not JSON (`415`); and with a `400`, JSON that does not parse or is not an object,
   recipient objects (the form secure messages and signatures take) as `to` or in it, a `to` list holding something other
   than an address, and a `log:` recipient, which TellusTalk answers with a `log_href` the emulator cannot give.
+
+A request K8 does not serve is answered as K8 answers it, with TellusTalk's headers and credentials or not: another
+method than `POST` on `send/v1` with `404`, `Allow: POST` and `Method not supported: <method>` as `text/plain`; and a
+path outside the emulator's own, which are the read API under `api/`, the page and its files, with `404` and Werkzeug's
+text, `The requested URL was not found on the server. …`, as `text/html`.
 
 Everything else is accepted and answered as TellusTalk answers it. What TellusTalk's specification forbids, or what
 TellusTalk was seen to correct quietly, becomes a warning on the message, shown on the page and served by the read API:
