@@ -16,7 +16,7 @@ internal sealed class AnySendFailureFilter(SendFailures failures, TimeProvider t
         }
 
         return await failure.WaitOutDelay(time, context.HttpContext.RequestAborted)
-            ? Refusals.Failure(failure.Status)
+            ? Refusals.Failure(failure.Status, context.HttpContext, time.GetUtcNow())
             : TypedResults.Empty;
     }
 }

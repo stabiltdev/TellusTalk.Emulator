@@ -13,6 +13,12 @@ from PTS's range for fiction, and no account is named.
   `WWW-Authenticate`, and the text "The server could not verify that you are authorized to access the URL requested.
   You either supplied the wrong credentials (e.g. a bad password), or your browser doesn't understand how to supply
   the credentials required." The answer carries the same headers as every other answer to a send.
+- **2026-11-29:** a user K8 does not know, and a known user with a wrong password → `401` with `Content-Type:
+  text/plain; charset=utf-8`, no `WWW-Authenticate`, and as the body a JSON string followed by a line break, which
+  holds `{"trademark":"tellustalk","host":"k8api.tellustalk.com","acl_dict":{"webpages:PUBLIC":"get,post"},"session_time":"2026-11-29T01:37:25.462Z","expiration_time":"2026-11-29T02:37:25.462Z","error":"Missing user probe-unknown-user or wrong password"}`,
+  the user name as given and `expiration_time` an hour after `session_time`. Its `Content-Length` was 275 for the
+  made-up user, one byte more than the text recorded and its line break, and one less for the known user's shorter
+  name. Neither left a row in the admin's log.
 
 ### The answer to a send
 
@@ -43,6 +49,15 @@ from PTS's range for fiction, and no account is named.
 - **2026-11-17:** a `group:` recipient in seven forms (`box.` and an address book's id, a label, the id alone, the
   address book's alias, its name, `template.` and a template's id, and the template's whole address) → each `200` with
   `job_size` `1` and `log_uuid` the job's id, logged once as Awaiting Send (10); nothing reached a member.
+
+### What K8 does not serve
+
+- **2026-11-29:** `GET /send/v1` with credentials → `404` with `Content-Type: text/plain` without a charset,
+  `Allow: POST`, and the text "Method not supported: GET".
+- **2026-11-29:** `POST /send/v2` with credentials → `404` with `Content-Type: text/html; charset=utf-8` and Werkzeug's
+  description of a 404, "The requested URL was not found on the server. If you entered the URL manually please check
+  your spelling and try again." Both answers carried the headers of every other answer, and neither left a row in the
+  admin's log.
 
 ### Requests K8 accepts that the specification forbids
 
@@ -286,6 +301,23 @@ for the sender fields.
 - **2026-11-17:** each refusal of these fields but `billing_id`'s → a row in the admin's log, Blocked (1), with the
   refusal's text as `failed_reason`. The refusal of `billing_id` and the `500`s had no row.
 
+### Bodies K8 does not read as a send
+
+- **2026-11-29:** JSON without its closing brace, and an empty body, each as `application/json` → `400` with
+  `Content-Type: text/html; charset=utf-8` and `key: to is missing or empty`, as for a body without `to`. The admin's
+  log had a row for each, Blocked (1), with that text as `failed_reason` and `failed_details` `{}`; so K8 read both as
+  an empty object, and both counted toward the user's dispatches.
+- **2026-11-29:** a JSON list of two strings → `400` with `Content-Type: application/json` without a charset, and
+  errors in the form of pydantic, a Python validator, followed by a line break:
+  `[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":["sms:+46701740692","Probe V33d: a JSON list."]},{"type":"dict_type","loc":["list[dict[any,any]]",0],"msg":"Input should be a valid dictionary","input":"sms:+46701740692"},{"type":"dict_type","loc":["list[dict[any,any]]",1],"msg":"Input should be a valid dictionary","input":"Probe V33d: a JSON list."}]`,
+  the list written without the spaces it was sent with. So K8 validates a body as an object or a list of objects.
+- **2026-11-29:** a JSON body of 71 bytes as `text/plain` → the same kind of `400`, with an error for the object and
+  one of type `list_type`, `Input should be a valid list`, for the list, each with
+  `"input":"<Excluded bytes:len=71>"`. So K8 did not read the body as JSON.
+- **2026-11-29:** a JSON list of two send objects → `200` with `job_id`, `job_uuid` and `job_size` `2`, without
+  `log_uuid`: one job for both, as a send to two recipients is answered.
+- **2026-11-29:** the validator's refusals → no row in the admin's log.
+
 ### Duplicates
 
 Observed with fresh test users sending to numbers from PTS's range for fiction, each with `report_to` on a local
@@ -364,8 +396,19 @@ is settled when someone observes the real thing.
 - What a report's `text` is for an empty `subject`; the emulator takes it as no subject.
 - What else TellusTalk refuses, apart from a missing `Authorization`, the sender fields and the fields above, and with
   what text.
-- What K8 answers when it fails for a reason of its own: the `4xx` and `5xx` a test arms are plain text with the reason
-  phrase, as the specification shows them.
+- How K8 reads JSON that is false by Python's truth test, such as `null`, `[]` or `""`, and an empty body of another
+  type than JSON; the emulator reads each as an empty object, as K8 read JSON that does not parse.
+- What K8 does with a body of another type than JSON, XML, a form and `text/plain`, or without a type; the emulator
+  hands its bytes to the validator, as K8 did for `text/plain`.
+- How K8 writes a value in its validator's errors that is no ASCII string, such as a decimal or a letter such as `å`;
+  the emulator writes it as it writes the answer to a send.
+- What K8 answers another method than `GET` and `POST` on `send/v1`, and a method or a path it does not serve without
+  credentials; the emulator answers every other method as `GET`, and a path as `send/v2`, credentials or not.
+- What K8 answers when it fails for a reason of its own: the `4xx` and `5xx` a test arms, but for `401` and `404`, are
+  plain text with the reason phrase, as the specification shows them.
+- What the byte is that K8's `401` for wrong credentials held beyond the text recorded and its line break, and whether
+  its `host` is the host the request was made to or always K8's own; the emulator gives the text and the line break,
+  and names the request's host.
 - Whether a phone shows only the first 11 characters of a longer name that the user's Sender setting Text gives, and
   how it counts a character outside the GSM alphabet; the emulator cuts a name from `sms_originator_text`, `subject` or
   that setting to its first 11 code points, and never what a number field, a Number setting or the reply number gives.

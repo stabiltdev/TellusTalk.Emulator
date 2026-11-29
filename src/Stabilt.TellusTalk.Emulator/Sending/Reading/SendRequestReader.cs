@@ -9,8 +9,10 @@ namespace Stabilt.TellusTalk.Emulator.Sending.Reading;
 /// </summary>
 internal static class SendRequestReader
 {
-    private const string InvalidJson = "TellusTalk Emulator: the request body is not valid JSON.";
-    private const string NotAnObject = "TellusTalk Emulator: the request body must be a JSON object.";
+    private const string ListOfSends =
+        "TellusTalk Emulator: the emulator takes one send object, not a list of them. TellusTalk itself takes a list as " +
+        "one job.";
+
     private const string NotAnAddress = "TellusTalk Emulator: 'to' must be an address or a list of addresses.";
 
     private const string RecipientObjects =
@@ -38,8 +40,8 @@ internal static class SendRequestReader
     ];
 
     /// <summary>
-    /// Text that does not parse is refused as the emulator's limit. The document is disposed before the result returns,
-    /// which <see cref="Read(JsonElement)"/> allows for by keeping copies of what it takes from it.
+    /// K8 reads JSON that does not parse, an empty body included, as an empty object. The document is disposed before
+    /// the result returns, which <see cref="Read(JsonElement)"/> allows for by keeping copies of what it takes from it.
     /// </summary>
     public static ReadResult Read(string json)
     {
@@ -50,7 +52,7 @@ internal static class SendRequestReader
         }
         catch (JsonException)
         {
-            return new Refused(InvalidJson);
+            return AsEmptyObject();
         }
 
         using (document)
@@ -59,11 +61,20 @@ internal static class SendRequestReader
         }
     }
 
+    /// <summary>
+    /// A body that is no object K8 reads as an empty object when it is false by Python's truth test, and validates
+    /// otherwise; a list of objects, which it takes as one job, is the emulator's limit.
+    /// </summary>
     public static ReadResult Read(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object)
         {
-            return new Refused(NotAnObject);
+            if (PythonText.IsFalse(root))
+            {
+                return AsEmptyObject();
+            }
+
+            return BodyValidation.Errors(root) is { } errors ? new RefusedByValidation(errors) : new Refused(ListOfSends);
         }
 
         var body = root.Deserialize<SendRequestBody>()!;
@@ -104,6 +115,15 @@ internal static class SendRequestReader
             SmsWarnings = SendRequestRules.CheckSms(request),
         });
     }
+
+    /// <summary>
+    /// A body of a type K8 does not parse, whose bytes K8 hands its validator; an empty one is false by Python's truth
+    /// test, so K8 is taken to read it as an empty object, as it does an empty JSON body.
+    /// </summary>
+    public static ReadResult ReadUnparsed(int length) =>
+        length == 0 ? AsEmptyObject() : new RefusedByValidation(BodyValidation.Bytes(length));
+
+    private static ReadResult AsEmptyObject() => SendRequestRules.Refusal(new SendRequestBody())!;
 
     private static SendRequest ReadRequest(
         List<Recipient> recipients,

@@ -1,5 +1,4 @@
 using System.Net.Http.Headers;
-using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -44,24 +43,32 @@ internal sealed class SendEndpoint : IEndpoint
         [FromServices] MessageStore store,
         [FromServices] SendFailures failures,
         Stream body,
-        ClaimsPrincipal user,
+        HttpContext context,
         CancellationToken cancellationToken)
     {
-        if (!IsJson(contentType))
+        var format = FormatOf(contentType);
+        if (format == BodyFormat.XmlOrForm)
         {
             return Refusals.EmulatorLimit(StatusCodes.Status415UnsupportedMediaType, NotJson);
         }
 
-        using var reader = new StreamReader(body, Encoding.UTF8);
+        using var buffer = new MemoryStream();
+        await body.CopyToAsync(buffer, cancellationToken);
+        buffer.Position = 0;
+        using var reader = new StreamReader(buffer, Encoding.UTF8);
         var rawRequest = await reader.ReadToEndAsync(cancellationToken);
 
-        var read = SendRequestReader.Read(rawRequest);
+        var read = format == BodyFormat.Json
+            ? SendRequestReader.Read(rawRequest)
+            : SendRequestReader.ReadUnparsed((int)buffer.Length);
+
         if (read is not Accepted { Request: var request })
         {
             return read switch
             {
                 Refused refused => Refusals.EmulatorLimit(StatusCodes.Status400BadRequest, refused.Text),
                 RefusedByTellusTalk refusedByTellusTalk => Refusals.TellusTalk(refusedByTellusTalk.Text),
+                RefusedByValidation refusedByValidation => Refusals.ValidationErrors(refusedByValidation.Errors),
                 FailedInTellusTalk failed => Refusals.TellusTalkError(failed.Text),
                 _ => throw new InvalidOperationException($"The read result '{read}' has no answer."),
             };
@@ -80,17 +87,44 @@ internal sealed class SendEndpoint : IEndpoint
         if (failures.TrySpend(numbers) is { } numberFailure)
         {
             return await numberFailure.WaitOutDelay(time, cancellationToken)
-                ? Refusals.Failure(numberFailure.Status)
+                ? Refusals.Failure(numberFailure.Status, context, time.GetUtcNow())
                 : TypedResults.Empty;
         }
 
-        var job = factory.Create(request, user.Identity!.Name!, rawRequest);
+        var job = factory.Create(request, context.User.Identity!.Name!, rawRequest);
         store.Add(job.Messages);
 
         return new SendAccepted(SendResponse.From(job, request));
     }
 
-    private static bool IsJson(string? contentType) =>
-        MediaTypeHeaderValue.TryParse(contentType, out var mediaType) &&
-        string.Equals(mediaType.MediaType, "application/json", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// The specification names JSON, XML and form bodies. K8 hands the bytes of any other to its validator, as it was
+    /// seen to for <c>text/plain</c>, and a body without a type is taken to go the same way.
+    /// </summary>
+    private static BodyFormat FormatOf(string? contentType)
+    {
+        if (!MediaTypeHeaderValue.TryParse(contentType, out var mediaType))
+        {
+            return BodyFormat.Unparsed;
+        }
+
+        if (Is(mediaType, "application/json"))
+        {
+            return BodyFormat.Json;
+        }
+
+        return Is(mediaType, "application/xml") || Is(mediaType, "application/x-www-form-urlencoded")
+            ? BodyFormat.XmlOrForm
+            : BodyFormat.Unparsed;
+    }
+
+    private static bool Is(MediaTypeHeaderValue mediaType, string name) =>
+        string.Equals(mediaType.MediaType, name, StringComparison.OrdinalIgnoreCase);
+
+    private enum BodyFormat
+    {
+        Json,
+        XmlOrForm,
+        Unparsed,
+    }
 }

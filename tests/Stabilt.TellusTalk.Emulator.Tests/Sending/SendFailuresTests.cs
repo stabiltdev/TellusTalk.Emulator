@@ -100,19 +100,47 @@ public sealed class SendFailuresTests
     }
 
     [Fact]
-    public async Task An_armed_401_answers_as_TellusTalk_refuses_a_send_without_credentials()
+    public async Task An_armed_401_answers_as_k8_answers_wrong_credentials_with_the_user_and_the_host()
     {
         await using var emulator = new EmulatorFactory();
         await Arm(emulator, new { status = 401 });
+        emulator.Time.Advance(TimeSpan.FromMilliseconds(462));
 
-        using var failed = await emulator.Send(Probe);
-        using var refused = await emulator.Send(Probe, user: null);
+        using var failed = await SendAs(emulator, "probe-unknown-user", "k8api.tellustalk.com");
 
         failed.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        failed.Content.Headers.ContentType!.ToString().Should().Be(refused.Content.Headers.ContentType!.ToString());
-        (await failed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
-            .Should().Be(await refused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        failed.Content.Headers.ContentType!.ToString().Should().Be("text/plain; charset=utf-8");
+        (await failed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be(
+            @"""{\""trademark\"":\""tellustalk\"",\""host\"":\""k8api.tellustalk.com\"",\""acl_dict\"":{\""webpages:PUBLIC\"":\""get,post\""},\""session_time\"":\""2026-11-07T22:00:00.462Z\"",\""expiration_time\"":\""2026-11-07T23:00:00.462Z\"",\""error\"":\""Missing user probe-unknown-user or wrong password\""}""" + "\n");
         failed.Headers.WwwAuthenticate.Should().BeEmpty();
+        await failed.ShouldCarryTellusTalksHeadersAndAContentLength();
+    }
+
+    [Fact]
+    public async Task An_armed_401_for_a_number_names_the_user_too()
+    {
+        await using var emulator = new EmulatorFactory();
+        await ArmFor(emulator, "+46701740605", new { status = 401 });
+
+        using var failed = await emulator.Send(Probe);
+
+        failed.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await failed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            .Should().Contain(@"\""host\"":\""localhost\""").And.Contain("Missing user tester or wrong password");
+    }
+
+    [Fact]
+    public async Task An_armed_404_answers_as_k8_answers_a_path_it_does_not_serve()
+    {
+        await using var emulator = new EmulatorFactory();
+        await Arm(emulator, new { status = 404 });
+
+        using var failed = await emulator.Send(Probe);
+
+        failed.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        failed.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await failed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be(
+            "The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.");
     }
 
     [Fact]
@@ -292,6 +320,19 @@ public sealed class SendFailuresTests
     }
 
     private static string To(string number) => $$"""{"to":"sms:{{number}}","text":"Probe"}""";
+
+    private static async Task<HttpResponseMessage> SendAs(EmulatorFactory emulator, string user, string host)
+    {
+        using var client = emulator.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/send/v1", UriKind.Relative))
+        {
+            Content = new StringContent(Probe, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Host = host;
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:secret")));
+
+        return await client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
 
     private static MessageStore Store(EmulatorFactory emulator) => emulator.Services.GetRequiredService<MessageStore>();
 

@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [ADR 20261129-arm-send-failures-answered-in-the-form-k8-gave-their-status](20261129-arm-send-failures-answered-in-the-form-k8-gave-their-status.md)
 date: 2026-11-09
 deciders: [Peter Hedberg]
 supersedes: [ADR 20261109-fail-a-counted-number-of-sends-on-request](20261109-fail-a-counted-number-of-sends-on-request.md)
