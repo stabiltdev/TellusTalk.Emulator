@@ -209,6 +209,19 @@ public sealed class PageTests
     }
 
     [Fact]
+    public async Task The_phone_and_the_sender_line_show_the_first_eleven_characters_of_a_longer_name()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Hej","sms_originator_text":"ProbeProbe12"}""");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        var detail = page.QuerySelector("#detail")!;
+        detail.QuerySelector(".tt-phone .name")!.TextContent.Should().Be("ProbeProbe1");
+        detail.TextContent.Should().Contain("From ProbeProbe1, shown as a name.");
+    }
+
+    [Fact]
     public async Task A_message_without_sender_fields_says_the_sender_setting_decides()
     {
         await using var emulator = new EmulatorFactory();
@@ -404,11 +417,13 @@ public sealed class PageTests
         page.QuerySelector("#detail .tt-reports").Should().BeNull();
     }
 
-    [Fact]
-    public async Task A_flash_SMS_is_marked_right_after_its_number_in_the_row_and_the_title()
+    [Theory]
+    [InlineData("true")]
+    [InlineData("\"true\"")]
+    public async Task A_flash_SMS_is_marked_right_after_its_number_in_the_row_and_the_title(string flash)
     {
         await using var emulator = new EmulatorFactory();
-        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Hej","sms_flash":true}""");
+        var id = await Send(emulator, $$"""{"to":"sms:+46701740605","text":"Hej","sms_flash":{{flash}}}""");
 
         using var page = await Page(emulator, $"?id={id}");
 
@@ -425,10 +440,10 @@ public sealed class PageTests
     [InlineData("""{"to":"sms:+46701740605","text":"Hej"}""")]
     [InlineData("""{"to":"sms:+46701740605","text":"Hej","sms_flash":false}""")]
     [InlineData("""{"to":"sms:+46701740605","text":"Hej","sms_flash":null}""")]
-    [InlineData("""{"to":"sms:+46701740605","text":"Hej","sms_flash":"true"}""")]
+    [InlineData("""{"to":"sms:+46701740605","text":"Hej","sms_flash":"false"}""")]
     [InlineData("""{"to":"sms:+46701740605","text":"Hej","sms_flash":1}""")]
     [InlineData("""{"to":"email:test.user@example.se","text":"Hej","sms_flash":true}""")]
-    public async Task Only_an_SMS_with_sms_flash_true_is_marked_flash(string body)
+    public async Task Only_an_SMS_with_sms_flash_true_or_the_string_true_is_marked_flash(string body)
     {
         await using var emulator = new EmulatorFactory();
         var id = await Send(emulator, body);

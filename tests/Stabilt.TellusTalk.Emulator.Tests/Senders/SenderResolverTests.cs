@@ -98,9 +98,51 @@ public sealed class SenderResolverTests
     }
 
     [Fact]
-    public void A_sender_name_over_eleven_characters_is_shown_whole_as_TellusTalk_passes_it_on()
+    public void A_sender_text_over_eleven_characters_shows_its_first_eleven()
     {
-        Resolve(Plain with { OriginatorSource = "text", OriginatorText = "ProbeProbe12" }).Display.Should().Be("ProbeProbe12");
+        Resolve(Plain with { OriginatorSource = "text", OriginatorText = "ProbeProbe12" })
+            .Should().Be(new ShownSender("ProbeProbe1", SenderKind.Name, "text", FromAccount: false));
+    }
+
+    [Fact]
+    public void A_subject_over_eleven_characters_shows_its_first_eleven()
+    {
+        Resolve(Plain with { Subject = "AcmeMessages" })
+            .Should().Be(new ShownSender("AcmeMessage", SenderKind.Name, "subject", FromAccount: false));
+    }
+
+    [Fact]
+    public void A_text_sender_setting_over_eleven_characters_shows_its_first_eleven()
+    {
+        SenderResolver.Resolve(Plain, Settings(SmsSenderKind.Text, "AcmeMessages"))
+            .Should().Be(new ShownSender("AcmeMessage", SenderKind.Name, "account", FromAccount: true));
+    }
+
+    [Fact]
+    public void A_name_is_cut_by_characters_so_an_emoji_stays_whole()
+    {
+        Resolve(Plain with { OriginatorText = "ProbeProbe😀Z" }).Display.Should().Be("ProbeProbe😀");
+    }
+
+    [Fact]
+    public void A_name_cut_to_plus_and_digits_is_still_shown_as_a_name()
+    {
+        Resolve(Plain with { OriginatorText = "+4670174069X" })
+            .Should().Be(new ShownSender("+4670174069", SenderKind.Name, "text", FromAccount: false));
+    }
+
+    [Fact]
+    public void A_sender_text_that_is_plus_and_digits_is_shown_whole_as_a_number()
+    {
+        Resolve(Plain with { OriginatorText = "+46701740699" })
+            .Should().Be(new ShownSender("+46701740699", SenderKind.Number, "text", FromAccount: false));
+    }
+
+    [Fact]
+    public void A_number_sender_setting_over_eleven_characters_is_shown_whole()
+    {
+        SenderResolver.Resolve(Plain, Settings(SmsSenderKind.Number, "004670174069"))
+            .Should().Be(new ShownSender("004670174069", SenderKind.Name, "account", FromAccount: true));
     }
 
     [Fact]

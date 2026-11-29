@@ -94,6 +94,19 @@ public sealed class ReadApiTests
     }
 
     [Fact]
+    public async Task A_sender_name_over_eleven_characters_is_shown_by_its_first_eleven_and_kept_whole_in_the_fields()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Hej","subject":"AcmeMessages"}""");
+
+        using var message = await Get(emulator, $"/api/messages/{id}");
+
+        var root = message.RootElement;
+        root.GetProperty("sender").GetProperty("shown").GetString().Should().Be("AcmeMessage");
+        root.GetProperty("fields").GetProperty("subject").GetString().Should().Be("AcmeMessages");
+    }
+
+    [Fact]
     public async Task A_request_without_sender_fields_shows_the_reply_number_from_the_account()
     {
         await using var emulator = new EmulatorFactory();

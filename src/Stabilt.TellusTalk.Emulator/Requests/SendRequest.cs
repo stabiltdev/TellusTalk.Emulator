@@ -26,6 +26,8 @@ internal sealed record SendRequest
 
     public bool SingleThread { get; init; }
 
+    public bool Flash { get; init; }
+
     public string? ScheduledSendTime { get; init; }
 
     public IReadOnlyList<ReportAddress> ReportTo { get; init; } = [];
