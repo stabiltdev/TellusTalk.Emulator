@@ -148,6 +148,15 @@ from PTS's range for fiction, and no account is named.
   `traceparent`, and no `tracestate`. No report whose settings named no `traceparent` has carried one, so K8 adds no
   trace context of its own.
 - **2026-11-28:** report addresses of 345 and 2,125 characters → accepted, and each report posted to the whole path.
+- **2026-11-29:** a report address whose settings name `content_type: application/xml` → a `POST` with
+  `Content-Type: application/xml`, no charset and no XML declaration: `<root>` holding the JSON report's fields in its
+  order, each as an element, `null` and `""` both an empty element written `<to_name />`, `echo`'s object
+  `{"probe": "V31a"}` as `<echo><probe>V31a</probe></echo>`, and `report_time` written `2026-11-29T01:36:27.813+00:00Z`
+  where the JSON report writes `…813Z`. The other headers were those of a JSON report.
+- **2026-11-29:** a report address whose settings name `content_type: application/x-www-form-urlencoded` → a `POST`
+  with `Content-Type: application/x-www-form-urlencoded`: the report's fields with their names in alphabetical order,
+  `null` and `""` both empty, a space as `+`, `echo` as Python's `json.dumps` of the object, `{"probe": "V31b"}` with a
+  space after the colon, and `report_time` as in the XML report.
 - **2026-11-24:** a report → a row of its own in the admin's log: article HTTP Sent, `to_address` the URL, subject
   "Delivery Report", the send's `job_uuid` and a `log_uuid` of its own.
 - **2026-11-24:** a receiver that answers `500`, or `401` → the report failed at once, and the admin's log showed
@@ -161,10 +170,26 @@ from PTS's range for fiction, and no account is named.
 - **2026-11-25:** a receiver that answers `204 No Content` → the report failed, and the admin's log showed Delivery
   Failed (21) with `failed_reason` `HTTPError: Error Code: 204` and `reason: No Content` on a second line. Nothing was
   sent again within an hour.
+- **2026-11-29:** a receiver that answers `201` → the admin's log showed the report Delivery Success (22); one that
+  answers `202` → Delivery Failed (21), with `failed_reason` `HTTPError: Error Code: 202` and `reason: Accepted` on a
+  second line.
+- **2026-11-29:** a send to `sms:+4670174068X` with a URL in `report_to` → a JSON report about 0.3 seconds after the
+  send, with `log_status` `txtBLOCKED`, `log_status_code` `1`, `failed_reason`
+  `txtFAILED_REASON: txtNUMBER_NOT_NUMERIC, sms:+4670174068X`, `failed_details` `sms:+4670174068X`, and `to_address` and
+  `report_time` `null`. The request had no `subject` or `echo`, and both were `null`. The other fields were those of
+  every report, and the admin's log showed the report's own row Delivery Success (22).
+- **2026-11-29:** a report to an https URL on a host under `.invalid` → Delivery Failed (21) a second after the report's
+  row, with `failed_reason`
+  `RequestError: OSError (type=ClientConnectorDNSError; ex=-2 Cannot connect to host <host>:443 ssl:default [Name or service not known]), url: `
+  and the URL.
 - **2026-11-24:** an SMS with an `html` of its own → a report whose `html` was the text, not the request's `html`.
 - **2026-11-24:** an SMS with `attachments` of one file → accepted; the report's `text` was the text alone, `quantity`
   `1`, and the admin's log listed the attachment's name.
 - **2026-11-25:** an SMS with an `html` of its own and an attachment → a real phone showed the text alone.
+- **2026-11-29:** an SMS with `sms_validity_time: 60`, and one without it, to a phone switched off for ten minutes → the
+  admin's log showed each as Awaiting Report (20); both arrived when the phone came on, about ten and a half minutes
+  after the sends, and each got one report, delivered, then. No report came before it.
+- **2026-11-29:** a test user's settings offered no preliminary report.
 
 ### The user's report recipients
 
@@ -390,12 +415,26 @@ is settled when someone observes the real thing.
 - Whether K8 sends another value of `sms_flash` as flash, such as `1`, which it accepts, `"True"` or `"yes"`; the
   emulator marks `true` and `"true"` only.
 - How TellusTalk treats the other rules the warnings cover.
-- What a reply contains, whether any report comes before the final one, and which other values a report's status
-  takes.
-- What a report in another `content_type` holds.
-- Whether a receiver's status other than `200`, `204`, `401` and `500` fails a report, such as `201` or `202`, and what
-  K8's log gives for a receiver it cannot reach; the emulator takes every status but `200` to fail a report, and gives
-  no `failedReason` for a receiver it cannot reach.
+- What a reply contains.
+- Which values a report's status takes besides `txtDELIVERED`, `txtDELIVERY_FAILED` and `txtBLOCKED`, and what
+  TellusTalk's preliminary report is; the emulator sends those three, one report per message, whatever
+  `sms_validity_time` says.
+- How K8 writes in an XML report an `echo` that is not an object of strings, characters outside ASCII, and an `echo`
+  key that is no XML name; the emulator writes what Python's ElementTree writes by default, as K8's empty elements
+  suggest: an object as elements, a repeated key's last value at its first place, a key as written, and characters
+  outside ASCII as references such as `&#229;`. Any other value goes in as Python's `str()`, since ElementTree takes
+  text alone.
+- How K8 writes in a form report an `echo` that is not an object of strings, and characters outside ASCII; the
+  emulator writes what Python's `urlencode` and `json.dumps` would: an object or a list as `json.dumps` writes it, with
+  characters outside ASCII as `\uXXXX` escapes, any other value as Python's `str()`, and every character of the form
+  outside letters, digits and `_.-~` percent-escaped as UTF-8.
+- Whether K8 matches a report address's `content_type` regardless of case, and what it does with one it does not
+  write, such as `text/xml`; the emulator matches regardless of case, and records any other as not sent.
+- Whether a receiver's status other than `200`, `201`, `202`, `204`, `401` and `500` fails a report, such as `203`; the
+  emulator takes every status but `200` and `201` to fail a report.
+- What K8's log gives for a receiver it cannot reach for another reason than a host that does not resolve, such as a
+  refused connection or a certificate it does not trust, and for an `http://` host that does not resolve; the emulator
+  gives no `failedReason` for the first, and the text above with the URL's port for the second.
 - Whether an absent `subject` and `subject: ""` count as the same in the key of a duplicate; the emulator takes them as
   the same.
 - Duplicates on channels other than SMS, and what their key is; a log of 2026-11-14 showed an e-mail held back 36 seconds
@@ -420,7 +459,10 @@ is settled when someone observes the real thing.
   as K8 was seen to write a `+`, and escapes some others as `\u` sequences, among them an emoji and a space other than
   U+0020, such as U+00A0.
 - Whether a number K8 blocks counts for the duplicate rule, as an original or as a duplicate; the emulator does neither.
-- Whether a number K8 blocks gets a delivery report, and in what form; the emulator sends none (issue #31).
+- The report of a number K8 blocks as `txtNOT_A_NUMBER` or `txtMISSING_ADDRESS`, whether such a report carries `echo`
+  and `subject`, and what its `failed_details` holds for a number written with spaces; the emulator writes the form
+  observed for `txtNUMBER_NOT_NUMERIC` with K8's log code, carries `echo` and `subject` as every report does, and writes
+  the address as sent.
 - What a local number such as `0701740698` as `sms_originator_number` shows as the sender, and what `"Acme"` shows
   beside a named source `number`; the emulator shows the reply number for every `number` that is not `+` and digits.
   On 2026-11-24 the admin's log showed `0701740698` and `46701740698` as the sender as written.
@@ -429,6 +471,8 @@ is settled when someone observes the real thing.
   such as an e-mail with `html` and no `text`; the emulator does.
 - When a held-back send that was itself scheduled reports: at once, or when it would have fallen due; the emulator
   reports it at once, as blocked, and never releases it.
+- When a scheduled send to a number K8 blocks reports: at once, or when it would have fallen due; the emulator reports
+  it at once, as blocked.
 - Whether `sms_character_set`, `sms_format`, `sms_udh`, `sms_originator_source` or `sms_originator_number` are part of
   the key of a duplicate; none was varied alone, and the emulator does not compare them.
 - Whether a scheduled send is checked again when it falls due; the emulator checks a send only when it is received.

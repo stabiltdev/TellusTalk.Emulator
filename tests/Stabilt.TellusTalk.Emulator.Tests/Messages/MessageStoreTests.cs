@@ -272,20 +272,22 @@ public sealed class MessageStoreTests
     }
 
     [Fact]
-    public async Task A_not_numeric_number_is_not_queued_for_a_blocked_report()
+    public async Task A_not_numeric_number_is_queued_for_a_blocked_report()
     {
         var store = Store();
-        Send(store, "Your code is 482913", to: "sms:+4670174062X");
+        var notNumeric = Send(store, "Your code is 482913", to: "sms:+4670174062X");
         Send(store, "Your code is 482913");
         var held = Send(store, "Your code is 482913");
         using var listening = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var heldBack = store
-            .HeldBack(listening.Token)
+        var blocked = store
+            .Blocked(listening.Token)
             .GetAsyncEnumerator(listening.Token);
 
-        (await heldBack.MoveNextAsync()).Should().BeTrue();
-        heldBack.Current.Should().Be(held);
-        var next = heldBack.MoveNextAsync();
+        (await blocked.MoveNextAsync()).Should().BeTrue();
+        blocked.Current.Should().Be(notNumeric);
+        (await blocked.MoveNextAsync()).Should().BeTrue();
+        blocked.Current.Should().Be(held);
+        var next = blocked.MoveNextAsync();
 
         next.IsCompleted.Should().BeFalse();
 
@@ -293,7 +295,7 @@ public sealed class MessageStoreTests
         await FluentActions
             .Awaiting(async () => await next)
             .Should().ThrowAsync<OperationCanceledException>();
-        await heldBack.DisposeAsync();
+        await blocked.DisposeAsync();
     }
 
     [Fact]
@@ -328,21 +330,21 @@ public sealed class MessageStoreTests
     }
 
     [Fact]
-    public async Task A_held_back_message_waits_for_a_reader_that_starts_later()
+    public async Task A_blocked_message_waits_for_a_reader_that_starts_later()
     {
         var store = Store();
         var cancellation = TestContext.Current.CancellationToken;
         Send(store, "Your code is 482913");
         var second = Send(store, "Your code is 482913");
 
-        await using var heldBack = store
-            .HeldBack(cancellation)
+        await using var blocked = store
+            .Blocked(cancellation)
             .GetAsyncEnumerator(cancellation);
-        var next = heldBack.MoveNextAsync();
+        var next = blocked.MoveNextAsync();
 
         next.IsCompleted.Should().BeTrue();
         (await next).Should().BeTrue();
-        heldBack.Current.Should().Be(second);
+        blocked.Current.Should().Be(second);
     }
 
     [Fact]

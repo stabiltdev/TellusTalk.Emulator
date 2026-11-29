@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [ADR 20261129-post-delivery-reports-in-the-format-the-address-names](20261129-post-delivery-reports-in-the-format-the-address-names.md)
 date: 2026-11-08
 deciders: [Peter Hedberg]
 ---

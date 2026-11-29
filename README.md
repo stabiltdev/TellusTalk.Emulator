@@ -23,7 +23,8 @@ Not affiliated with TellusTalk.
 - Serves what it caught to automated tests through a read API under `/api/`, which the package
   [`Stabilt.TellusTalk.Emulator.Client`](src/Stabilt.TellusTalk.Emulator.Client/README.md) reads as typed models.
 - Posts a delivery report, in the form TellusTalk posts one, to each URL in an SMS's `report_to`: delivered, or failed
-  for a number set to fail, blocked at once for a send it held back, and on request from the page or the read API.
+  for a number set to fail, blocked at once for a send it held back or a number it blocks, and on request from the page
+  or the read API.
 - Holds back an SMS that duplicates one the same user sent in the five minutes before, and blocks an SMS number that is
   not numeric, as TellusTalk does.
 - Refuses only what TellusTalk refuses and what it cannot record; everything TellusTalk's specification forbids but
@@ -41,7 +42,7 @@ It sends nothing onward. Its only outgoing calls are the delivery reports to the
 | API | `POST /send/v1` | K8's other APIs |
 | Channel | SMS, with every field the specification defines for it; e-mail, fax, MMS, voice and groups, caught and listed | A view of their own, reports and hold-back for e-mail, fax, MMS, voice and groups; `log:` addresses, secure messages, signatures and payments, which are refused |
 | Body | JSON, and TellusTalk's refusals of a body it does not read as a send | XML and form bodies; a list of send objects as one job |
-| Delivery reports | JSON to http(s) URLs, automatically and on request | Reports by e-mail or SMS, other report formats, retries |
+| Delivery reports | JSON, XML or a form to http(s) URLs, automatically and on request | Reports by e-mail or SMS, other report formats, retries |
 | Replies | `reply_to` is kept and shown | Replies themselves |
 | Storage | In memory | Persistence: a restart empties the lists |
 | Failures | TellusTalk's own `401` for missing credentials and, when a test arms it, for wrong ones, its `400` refusals of fields, its `500` for `attachments` and its `404` for another method or path, refusals of what the emulator cannot record, and a list of `4xx` and `5xx`, late if asked, for the next sends to any number or to one, on request | Dropped connections |
@@ -280,8 +281,8 @@ An `sms:` number that, without its spaces and hyphens, is empty, is a `+` alone,
 optional leading `+` is blocked, as TellusTalk blocks it: the send is answered with the number in
 `invalid_recipients`, with the error `Missing Address`, `Not a Number` or `Number Not Numeric`, and the number's message
 is listed as `blocked`, with `blockedReason` `missingAddress`, `notANumber` or `numberNotNumeric`, and reaches no phone.
-It is no original for a duplicate and is never held back as one, never falls due, and gets no delivery report. The
-request's other recipients go out.
+It is no original for a duplicate and is never held back as one, never falls due, and is reported at once as blocked.
+The request's other recipients go out.
 
 An address without a prefix is never blocked this way, since it may be an e-mail address.
 
@@ -301,7 +302,8 @@ A report is posted once, as TellusTalk posts it: a receiver that answers with an
 seconds, does not get it again. A redirect is followed, a `302` as a `GET` without the report and a `307` as the same
 `POST`. A receiver that keeps the emulator waiting holds up no other report.
 
-Each report is a `POST` with the JSON TellusTalk was seen sending:
+Each report is a `POST`, unless the address's settings choose another format, with the JSON TellusTalk was seen
+sending:
 
 ```json
 {
@@ -341,16 +343,31 @@ A held-back send is reported at once, without the delay and whatever `Emulator__
 `"failed_reason": "txtFAILED_REASON: txtDUPLICATE_MESSAGE, Duplicate of message <id> sent within 5 minutes."` and
 `"failed_details": "Duplicate of message <id> sent within 5 minutes."`, where `<id>` is the message it duplicates.
 
-The request carries `Content-Type: application/json`, `Accept: */*`, a `webpages-request-id` and an
+A message blocked for its number is reported at once too. Its report has `"log_status": "txtBLOCKED"`,
+`"log_status_code": 1`, `"to_address": null`, `"report_time": null`,
+`"failed_reason": "txtFAILED_REASON: txtNUMBER_NOT_NUMERIC, <address>"` and `"failed_details": "<address>"`, where
+`<address>` is the recipient as sent, such as `sms:+4670174068X`; a `+` alone has `txtNOT_A_NUMBER` and an empty number
+`txtMISSING_ADDRESS`.
+
+The request carries `Content-Type: application/json` for a JSON report, `Accept: */*`, a `webpages-request-id` and an
 `x-webpages-request-id` with the same value, and every header in the address's settings, such as
 `https:{"headers":{"Authorization":"Basic …"}}://example.se/reports`. Like TellusTalk, it adds no trace context: a
-`traceparent` reaches the receiver only when the settings name one. A `content_type` other than `application/json`
-in the settings is recorded as not sent, since TellusTalk's other report formats have not been seen.
+`traceparent` reaches the receiver only when the settings name one.
+
+The settings' `content_type` chooses another format, as TellusTalk writes it, matched without regard to case. With
+`application/xml`, such as `https:{"content_type":"application/xml"}://example.se/reports`, the report goes as
+`Content-Type: application/xml`, without an XML declaration: `<root>` holding the JSON's fields in its order, each as an
+element, `null` and `""` both an empty element such as `<to_name />`, `echo`'s object as elements of their own, a
+character outside ASCII as a reference such as `&#229;`, and `report_time` written `2026-11-07T22:00:01.000+00:00Z`.
+With `application/x-www-form-urlencoded`, it goes as a form of that type: the fields with their names in alphabetical
+order, `null` and `""` both empty, a space as `+`, an object or a list in `echo` as Python's `json.dumps` writes it,
+such as `{"probe": "1"}`, and `report_time` as in XML. Any other `content_type` is recorded as not sent, since
+TellusTalk's other report formats have not been seen.
 
 Every attempt, with the receiver's status or why it was not sent, is kept on the message: on the page and in the read
-API's `reports`. TellusTalk was seen to log a report delivered on a `200` and failed on a `204`, `401` or `500`; the
-emulator takes every answer but `200` to fail it, so an attempt that met another answer, or none in time, also carries
-the reason TellusTalk's log gives it. The emulator checks the receiver's certificate, so from inside a container an app
+API's `reports`. TellusTalk was seen to log a report delivered on a `200` or `201` and failed on a `202`, `204`, `401`
+or `500`; the emulator takes every answer but `200` and `201` to fail it, so an attempt that met another answer, none
+in time, or a host that does not resolve, also carries the reason TellusTalk's log gives it. The emulator checks the receiver's certificate, so from inside a container an app
 on the host is best given an `http://host.docker.internal:<port>/…` address.
 
 <picture>
@@ -427,10 +444,13 @@ A message:
   part begins in `text`.
 - `reports` lists every report attempt, oldest first. `sent` says whether the report reached the receiver, whatever it
   answered; `outcome` is the receiver's status, or why the report was not sent or not delivered. `failedReason` is the
-  `failed_reason` TellusTalk's log gives a report it fails. A receiver that answers anything but `200` gets
+  `failed_reason` TellusTalk's log gives a report it fails. A receiver that answers anything but `200` or `201` gets
   `HTTPError: Error Code: <status>` with `reason: <reason phrase>` on a second line, such as `204` and `No Content`; one
-  that does not answer within 60 seconds gets `RequestError: Internal request timed out, url: ` and the URL. It is
-  `null` otherwise, a receiver that cannot be reached included, since TellusTalk's text for that has not been seen.
+  that does not answer within 60 seconds gets `RequestError: Internal request timed out, url: ` and the URL; one whose
+  host does not resolve gets
+  `RequestError: OSError (type=ClientConnectorDNSError; ex=-2 Cannot connect to host <host>:<port> ssl:default [Name or service not known]), url: `
+  and the URL. It is `null` otherwise, a receiver that refuses the connection included, since TellusTalk's text for
+  that has not been seen.
 
 ## Failing sends
 
