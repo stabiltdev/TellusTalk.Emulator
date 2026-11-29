@@ -98,7 +98,41 @@ public sealed class ReportSenderTests
     }
 
     [Fact]
-    public async Task A_report_format_other_than_JSON_is_not_sent()
+    public async Task A_report_format_TellusTalk_was_not_seen_writing_is_not_sent()
+    {
+        await using var emulator = new EmulatorFactory();
+        var message = await Sent(emulator, JsonSerializer.Serialize(new
+        {
+            to = "sms:+46701740605",
+            text = "Hej",
+            report_to = """https:{"content_type":"text/plain"}://example.se/reports""",
+        }));
+
+        var attempts = await Sender(emulator).Send(message, ReportStatus.Delivered, TestContext.Current.CancellationToken);
+
+        emulator.Reports.Received.Should().BeEmpty();
+        attempts.Should().ContainSingle().Which.Outcome.Should().Be("Not sent: TellusTalk was not seen writing a text/plain report.");
+    }
+
+    [Fact]
+    public async Task The_content_type_in_the_settings_is_matched_regardless_of_case()
+    {
+        await using var emulator = new EmulatorFactory();
+        var message = await Sent(emulator, JsonSerializer.Serialize(new
+        {
+            to = "sms:+46701740605",
+            text = "Hej",
+            report_to = """https:{"content_type":"Application/XML"}://example.se/reports""",
+        }));
+
+        await Sender(emulator)
+            .Send(message, ReportStatus.Delivered, TestContext.Current.CancellationToken);
+
+        emulator.Reports.Received.Should().ContainSingle().Which.Headers["Content-Type"].Should().Be("application/xml");
+    }
+
+    [Fact]
+    public async Task A_report_is_posted_as_XML_when_the_address_asks_for_it()
     {
         await using var emulator = new EmulatorFactory();
         var message = await Sent(emulator, JsonSerializer.Serialize(new
@@ -108,10 +142,12 @@ public sealed class ReportSenderTests
             report_to = """https:{"content_type":"application/xml"}://example.se/reports""",
         }));
 
-        var attempts = await Sender(emulator).Send(message, ReportStatus.Delivered, TestContext.Current.CancellationToken);
+        await Sender(emulator)
+            .Send(message, ReportStatus.Delivered, TestContext.Current.CancellationToken);
 
-        emulator.Reports.Received.Should().BeEmpty();
-        attempts.Should().ContainSingle().Which.Outcome.Should().Contain("JSON");
+        var received = emulator.Reports.Received.Should().ContainSingle().Subject;
+        received.Headers["Content-Type"].Should().Be("application/xml");
+        received.Body.Should().StartWith("<root><log_status>txtDELIVERED</log_status>");
     }
 
     [Fact]

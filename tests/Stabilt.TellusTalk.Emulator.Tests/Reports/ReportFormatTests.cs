@@ -1,0 +1,114 @@
+using System.Text.Json;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+using Stabilt.TellusTalk.Emulator.Messages;
+using Stabilt.TellusTalk.Emulator.Reports;
+using Stabilt.TellusTalk.Emulator.Sending.Reading;
+
+namespace Stabilt.TellusTalk.Emulator.Tests.Reports;
+
+public sealed class ReportFormatTests
+{
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 11, 7, 22, 48, 35, TimeSpan.Zero));
+
+    [Fact]
+    public void An_XML_report_is_TellusTalks_root_of_the_JSON_fields_in_their_order()
+    {
+        var message = Message("""{"to":"sms:+46701740686","text":"Probe V31a: a report as XML.","echo":{"probe":"V31a"}}""");
+
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Failed, _time.GetUtcNow()));
+
+        xml.Should().Be(
+            "<root><log_status>txtDELIVERY_FAILED</log_status><log_status_code>21</log_status_code>" +
+            "<failed_reason>txtFAILED_REASON: txtOPERATOR_ROUTING_ERROR, None</failed_reason><article_id>SMS_Sent</article_id>" +
+            "<to_protocol>SMS</to_protocol><to_address>sms:+46701740686</to_address><to_name />" +
+            "<from_address>user_id:tester</from_address><from_name /><subject /><text>Probe V31a: a report as XML.</text>" +
+            "<html>Probe V31a: a report as XML.</html><echo><probe>V31a</probe></echo><quantity>1</quantity>" +
+            $"<log_uuid>{message.Id}</log_uuid><conversation_uuid>{message.Id}</conversation_uuid><job_uuid>{message.JobId}</job_uuid>" +
+            "<report_time>2026-11-07T22:48:35.000+00:00Z</report_time><failed_details />" +
+            "<text_linebreaksbr>Probe V31a: a report as XML.</text_linebreaksbr>" +
+            "<template_optional_line>--------------</template_optional_line></root>");
+    }
+
+    [Fact]
+    public void An_XML_report_escapes_ampersands_and_angle_brackets_only()
+    {
+        var message = Message("""{"to":"sms:+46701740605","subject":"Menu","text":"Fish & \"chips\" <today>"}""");
+
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+
+        xml.Should().Contain("<text>Menu\n\nFish &amp; \"chips\" &lt;today&gt;</text>");
+        xml.Should().Contain("<html>Menu&lt;br&gt;\n&lt;br&gt;\nFish &amp; \"chips\" &lt;today&gt;</html>");
+    }
+
+    [Fact]
+    public void An_XML_report_writes_characters_outside_ASCII_as_character_references()
+    {
+        var message = Message("""{"to":"sms:+46701740605","text":"Hej åäö 😀","echo":{"namn":"Åsa"}}""");
+
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+
+        xml.Should().Contain("<text>Hej &#229;&#228;&#246; &#128512;</text>");
+        xml.Should().Contain("<echo><namn>&#197;sa</namn></echo>");
+        xml.Should().MatchRegex("^[\\x20-\\x7e]*$");
+    }
+
+    [Fact]
+    public void An_XML_report_writes_an_echo_object_as_elements_and_other_values_as_Python_prints_them()
+    {
+        var message = Message("""{"to":"sms:+46701740605","text":"Hej","echo":{"order":{"id":7,"paid":true,"tags":["a","b"],"note":null,"empty":"","price":1.50}}}""");
+
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+
+        xml.Should().Contain("<echo><order><id>7</id><paid>True</paid><tags>['a', 'b']</tags><note /><empty /><price>1.5</price></order></echo>");
+    }
+
+    [Theory]
+    [InlineData("\"plain\"", "<echo>plain</echo>")]
+    [InlineData("1.50", "<echo>1.5</echo>")]
+    [InlineData("[1,\"x\"]", "<echo>[1, 'x']</echo>")]
+    [InlineData("false", "<echo>False</echo>")]
+    [InlineData("{}", "<echo />")]
+    public void An_XML_report_writes_an_echo_that_is_no_object_as_Python_prints_it(string echo, string element)
+    {
+        var message = Message($$"""{"to":"sms:+46701740605","text":"Hej","echo":{{echo}}}""");
+
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+
+        xml.Should().Contain(element);
+    }
+
+    [Fact]
+    public void An_XML_report_keeps_a_repeated_echo_keys_last_value_at_its_first_place()
+    {
+        var message = Message("""{"to":"sms:+46701740605","text":"Hej","echo":{"a":1,"b":2,"a":3}}""");
+
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+
+        xml.Should().Contain("<echo><a>3</a><b>2</b></echo>");
+    }
+
+    [Fact]
+    public void A_blocked_XML_report_writes_its_empty_fields_as_empty_elements()
+    {
+        var message = Message("""{"to":"sms:+4670174068X","text":"Probe V31c: a number K8 blocks."}""");
+
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Blocked, _time.GetUtcNow()));
+
+        xml.Should().Contain("<to_address />");
+        xml.Should().Contain("<report_time />");
+        xml.Should().Contain("<failed_details>sms:+4670174068X</failed_details>");
+    }
+
+    private Message Message(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var request = SendRequestReader.Read(document.RootElement).Should().BeOfType<Accepted>().Subject.Request;
+        var factory = new MessageFactory(_time, Options.Create(new EmulatorOptions()));
+
+        return factory
+            .Create(request, "tester", json)
+            .Messages
+            .Single();
+    }
+}

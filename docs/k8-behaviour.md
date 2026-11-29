@@ -133,6 +133,11 @@ from PTS's range for fiction, and no account is named.
   `traceparent`, and no `tracestate`. No report whose settings named no `traceparent` has carried one, so K8 adds no
   trace context of its own.
 - **2026-11-28:** report addresses of 345 and 2,125 characters → accepted, and each report posted to the whole path.
+- **2026-11-29:** a report address whose settings name `content_type: application/xml` → a `POST` with
+  `Content-Type: application/xml`, no charset and no XML declaration: `<root>` holding the JSON report's fields in its
+  order, each as an element, `null` and `""` both an empty element written `<to_name />`, `echo`'s object
+  `{"probe": "V31a"}` as `<echo><probe>V31a</probe></echo>`, and `report_time` written `2026-11-29T01:36:27.813+00:00Z`
+  where the JSON report writes `…813Z`. The other headers were those of a JSON report.
 - **2026-11-24:** a report → a row of its own in the admin's log: article HTTP Sent, `to_address` the URL, subject
   "Delivery Report", the send's `job_uuid` and a `log_uuid` of its own.
 - **2026-11-24:** a receiver that answers `500`, or `401` → the report failed at once, and the admin's log showed
@@ -361,7 +366,13 @@ is settled when someone observes the real thing.
 - How TellusTalk treats the other rules the warnings cover.
 - What a reply contains, whether any report comes before the final one, and which other values a report's status
   takes.
-- What a report in another `content_type` holds.
+- How K8 writes in an XML report an `echo` that is not an object of strings, characters outside ASCII, and an `echo`
+  key that is no XML name; the emulator writes what Python's ElementTree writes by default, as K8's empty elements
+  suggest: an object as elements, a repeated key's last value at its first place, a key as written, and characters
+  outside ASCII as references such as `&#229;`. Any other value goes in as Python's `str()`, since ElementTree takes
+  text alone.
+- Whether K8 matches a report address's `content_type` regardless of case, and what it does with one it does not
+  write, such as `text/xml`; the emulator matches regardless of case, and records any other as not sent.
 - Whether a receiver's status other than `200`, `201`, `202`, `204`, `401` and `500` fails a report, such as `203`; the
   emulator takes every status but `200` and `201` to fail a report.
 - What K8's log gives for a receiver it cannot reach for another reason than a host that does not resolve, such as a

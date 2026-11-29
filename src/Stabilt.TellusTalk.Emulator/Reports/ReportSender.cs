@@ -9,14 +9,23 @@ using Stabilt.TellusTalk.Emulator.Requests;
 namespace Stabilt.TellusTalk.Emulator.Reports;
 
 /// <summary>
-/// Posts a message's delivery report to each of its report addresses that is a URL. The emulator sends no e-mail and no
-/// SMS, so an e-mail or SMS report address is recorded as not sent.
+/// Posts a message's delivery report to each of its report addresses that is a URL, in the format its settings name.
+/// The emulator sends no e-mail and no SMS, so an e-mail or SMS report address is recorded as not sent, and so is a
+/// format TellusTalk was not seen writing.
 /// </summary>
 internal sealed class ReportSender(IHttpClientFactory clients, TimeProvider time)
 {
     public const string ClientName = "reports";
 
     private const string JsonMediaType = "application/json";
+
+    /// <summary>The report formats by the <c>content_type</c> that asks for each, which is matched without regard to case.</summary>
+    private static readonly Dictionary<string, (string MediaType, Func<DeliveryReport, string> Write)> Formats =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            [JsonMediaType] = (JsonMediaType, DeliveryReport.Json),
+            ["application/xml"] = ("application/xml", ReportXml.Write),
+        };
 
     public async Task<IReadOnlyList<ReportAttempt>> Send(
         Message message,
@@ -34,13 +43,13 @@ internal sealed class ReportSender(IHttpClientFactory clients, TimeProvider time
         CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
+        var known = Formats.TryGetValue(address.ContentType ?? JsonMediaType, out var format);
 
         var reason = address switch
         {
             { Kind: ReportAddressKind.Email } => "Not sent: the emulator sends no e-mail.",
             { Kind: ReportAddressKind.Sms } => "Not sent: the emulator sends no SMS.",
-            { ContentType: { } type } when !string.Equals(type, JsonMediaType, StringComparison.OrdinalIgnoreCase) =>
-                $"Not sent: TellusTalk's {type} report is unknown; the emulator writes JSON only.",
+            _ when !known => $"Not sent: TellusTalk was not seen writing a {address.ContentType} report.",
             _ => null,
         };
 
@@ -49,7 +58,7 @@ internal sealed class ReportSender(IHttpClientFactory clients, TimeProvider time
             return new ReportAttempt(now, status, address.Target, Sent: false, reason, FailedReason: null);
         }
 
-        using var request = Request(address, DeliveryReport.Json(DeliveryReport.For(message, status, now)));
+        using var request = Request(address, format.MediaType, format.Write(DeliveryReport.For(message, status, now)));
         try
         {
             using var response = await clients
@@ -119,10 +128,10 @@ internal sealed class ReportSender(IHttpClientFactory clients, TimeProvider time
     /// The headers TellusTalk was seen sending a report with, the request id in its UUID form, and any header the
     /// address's settings add. The user agent names the emulator rather than copying TellusTalk's.
     /// </summary>
-    private HttpRequestMessage Request(ReportAddress address, string body)
+    private HttpRequestMessage Request(ReportAddress address, string mediaType, string body)
     {
         var content = new StringContent(body, Encoding.UTF8);
-        content.Headers.ContentType = new MediaTypeHeaderValue(JsonMediaType);
+        content.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
 
         var request = new HttpRequestMessage(HttpMethod.Post, address.Target) { Content = content };
         var requestId = Guid.CreateVersion1(time.GetUtcNow()).ToString("N");

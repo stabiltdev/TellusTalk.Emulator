@@ -59,24 +59,30 @@ internal static class PythonText
         return "[" + string.Join(", ", items) + "]";
     }
 
-    private static string Dictionary(JsonElement value)
+    /// <summary>An object's properties as Python's <c>dict</c> holds them: a repeated key keeps its first place and its last value.</summary>
+    public static IReadOnlyList<KeyValuePair<string, JsonElement>> Entries(JsonElement value)
     {
-        var entries = new List<(string Key, string Text)>();
+        var entries = new List<KeyValuePair<string, JsonElement>>();
         foreach (var property in value.EnumerateObject())
         {
-            var text = Repr(property.Value);
             var index = entries.FindIndex(entry => string.Equals(entry.Key, property.Name, StringComparison.Ordinal));
             if (index >= 0)
             {
-                entries[index] = (property.Name, text);
+                entries[index] = new(property.Name, property.Value);
             }
             else
             {
-                entries.Add((property.Name, text));
+                entries.Add(new(property.Name, property.Value));
             }
         }
 
-        var rendered = entries.Select(entry => $"{Quoted(entry.Key)}: {entry.Text}");
+        return entries;
+    }
+
+    private static string Dictionary(JsonElement value)
+    {
+        var rendered = Entries(value)
+            .Select(entry => $"{Quoted(entry.Key)}: {Repr(entry.Value)}");
 
         return "{" + string.Join(", ", rendered) + "}";
     }
@@ -88,7 +94,8 @@ internal static class PythonText
         ? BigInteger.Parse(raw, CultureInfo.InvariantCulture).IsZero
         : double.Parse(raw, CultureInfo.InvariantCulture) == 0;
 
-    private static string Number(string raw)
+    /// <summary>A JSON number as Python prints the <c>int</c> or <c>float</c> its <c>json</c> module reads it as.</summary>
+    public static string Number(string raw)
     {
         if (IsInteger(raw))
         {

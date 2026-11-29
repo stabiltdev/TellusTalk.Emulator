@@ -84,8 +84,23 @@ internal sealed record DeliveryReport(
             blocked ? null : reportedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture),
             blocked ? details : null,
             textLineBreaksBr,
-            "--------------");
+            "--------------")
+        {
+            PythonReportTime = blocked
+                ? null
+                : reportedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'+00:00Z'", CultureInfo.InvariantCulture),
+        };
     }
+
+    /// <summary>
+    /// <c>report_time</c> as K8's XML and form reports were seen to write it, Python's <c>isoformat</c> of a UTC time with
+    /// a <c>Z</c> after it, where its JSON report writes the <c>Z</c> alone.
+    /// </summary>
+    [JsonIgnore]
+    public string? PythonReportTime { get; init; }
+
+    /// <summary>The JSON report as an element, for the other formats to write its fields in its order.</summary>
+    public static JsonElement Fields(DeliveryReport report) => JsonSerializer.SerializeToElement(report, Options);
 
     /// <summary>K8's log code for a number it blocks, which its report names in <c>failed_reason</c>.</summary>
     private static string? NumberFault(BlockedReason? reason) => reason switch
