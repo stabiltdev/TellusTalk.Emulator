@@ -16,7 +16,7 @@ internal static class ReportsConfiguration
             .UseSocketsHttpHandler((handler, _) => handler.ActivityHeadersPropagator = null);
         services
             .AddSingleton<ReportSender>()
-            .AddHostedService<HeldBackReports>()
+            .AddHostedService<BlockedReports>()
             .AddHostedService<AutomaticReports>();
 
         return services;

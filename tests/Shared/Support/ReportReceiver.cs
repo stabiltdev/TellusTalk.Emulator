@@ -20,6 +20,9 @@ public sealed class ReportReceiver : HttpMessageHandler
     /// <summary>Hosts that take a report and never answer, as a receiver whose packets are dropped does.</summary>
     public ISet<string> SilentHosts { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Hosts whose name does not resolve, so a post to one fails before it is sent.</summary>
+    public ISet<string> UnresolvableHosts { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>When set, every receiver takes its report and answers only once this completes.</summary>
     public TaskCompletionSource? Gate { get; set; }
 
@@ -44,6 +47,13 @@ public sealed class ReportReceiver : HttpMessageHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        if (UnresolvableHosts.Contains(request.RequestUri!.Host))
+        {
+            throw new HttpRequestException(
+                HttpRequestError.NameResolutionError,
+                $"Name or service not known ({request.RequestUri.Host}:{request.RequestUri.Port})");
+        }
+
         if (Unreachable)
         {
             throw new HttpRequestException("No connection could be made because the target machine actively refused it.");

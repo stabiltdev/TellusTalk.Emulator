@@ -337,20 +337,57 @@ public sealed class ReportFlowTests
     }
 
     [Fact]
-    public async Task A_not_numeric_number_gets_no_report()
+    public async Task A_not_numeric_number_is_reported_blocked_without_waiting_for_the_delay()
     {
         await using var emulator = new EmulatorFactory();
+        emulator.Settings["Emulator:ReportDelaySeconds"] = "30";
         var id = await Send(
             emulator,
-            """{"to":"sms:+4670174062X","text":"Hej","report_to":"https://example.se/reports"}""");
+            """{"to":"sms:+4670174068X","text":"Probe V31c: a number K8 blocks.","report_to":"https://example.se/reports"}""");
 
-        for (var step = 0; step < 5; step++)
+        var report = (await emulator.Reports.WaitFor(1)).Single();
+
+        using var body = JsonDocument.Parse(report.Body);
+        body.RootElement.GetProperty("log_status").GetString().Should().Be("txtBLOCKED");
+        body.RootElement.GetProperty("log_uuid").GetString().Should().Be(id);
+        var attempt = (await Attempts(emulator, id, expected: 1)).Single();
+        attempt.GetProperty("status").GetString().Should().Be("blocked");
+    }
+
+    [Fact]
+    public async Task A_not_numeric_number_gets_no_delivered_report()
+    {
+        await using var emulator = new EmulatorFactory();
+        await Send(
+            emulator,
+            """{"to":"sms:+4670174068X","text":"Probe V31c: a number K8 blocks.","report_to":"https://example.se/reports"}""");
+
+        await StepUntilReported(emulator, 1);
+        for (var step = 0; step < 10; step++)
         {
             await Step(emulator);
         }
 
-        emulator.Reports.Received.Should().BeEmpty();
-        (await Attempts(emulator, id, expected: 0)).Should().BeEmpty();
+        emulator.Reports.Received
+            .Select(report => Field(report, "log_status"))
+            .Should().Equal("txtBLOCKED");
+    }
+
+    [Fact]
+    public async Task A_send_to_a_blocked_and_a_good_number_reports_only_the_blocked_one_at_once()
+    {
+        await using var emulator = new EmulatorFactory();
+        emulator.Settings["Emulator:ReportDelaySeconds"] = "30";
+        await Send(
+            emulator,
+            """{"to":["sms:+46701740605","sms:+4670174068X"],"text":"Probe V31c: two numbers.","report_to":"https://example.se/reports"}""");
+
+        await emulator.Reports.WaitFor(1);
+        await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
+
+        var report = emulator.Reports.Received.Should().ContainSingle().Subject;
+        using var body = JsonDocument.Parse(report.Body);
+        body.RootElement.GetProperty("to_address").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     [Fact]
