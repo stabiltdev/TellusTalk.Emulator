@@ -88,11 +88,11 @@ internal sealed class ReportSender(IHttpClientFactory clients, TimeProvider time
     }
 
     /// <summary>
-    /// K8 was seen to log a report delivered on a <c>200</c> alone: a <c>204</c> failed it as a <c>401</c> and a
-    /// <c>500</c> did. Every other status is taken to fail it too.
+    /// K8 was seen to log a report delivered on a <c>200</c> or a <c>201</c>, and failed on a <c>202</c>, a <c>204</c>,
+    /// a <c>401</c> or a <c>500</c>. Every other status is taken to fail it too.
     /// </summary>
     private static string? FailedReason(HttpResponseMessage response) =>
-        response.StatusCode == HttpStatusCode.OK
+        response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Created
             ? null
             : string.Create(
                 CultureInfo.InvariantCulture,

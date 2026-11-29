@@ -126,11 +126,28 @@ public sealed class ReportSenderTests
         attempts.Should().ContainSingle().Which.Should().Match<ReportAttempt>(attempt => attempt.Sent && attempt.Outcome == "500 Internal Server Error");
     }
 
+    [Fact]
+    public async Task A_receivers_201_counts_as_a_delivered_report()
+    {
+        await using var emulator = new EmulatorFactory();
+        emulator.Reports.Answer = HttpStatusCode.Created;
+        var message = await Sent(emulator, """{"to":"sms:+46701740605","text":"Hej","report_to":"https://example.se/reports"}""");
+
+        var attempts = await Sender(emulator)
+            .Send(message, ReportStatus.Delivered, TestContext.Current.CancellationToken);
+
+        var attempt = attempts.Should().ContainSingle().Subject;
+        attempt.Sent.Should().BeTrue();
+        attempt.Outcome.Should().Be("201 Created");
+        attempt.FailedReason.Should().BeNull();
+    }
+
     [Theory]
+    [InlineData(HttpStatusCode.Accepted, "HTTPError: Error Code: 202\nreason: Accepted")]
     [InlineData(HttpStatusCode.NoContent, "HTTPError: Error Code: 204\nreason: No Content")]
     [InlineData(HttpStatusCode.Unauthorized, "HTTPError: Error Code: 401\nreason: Unauthorized")]
     [InlineData(HttpStatusCode.InternalServerError, "HTTPError: Error Code: 500\nreason: Internal Server Error")]
-    public async Task A_receivers_answer_other_than_200_fails_the_report_with_TellusTalks_reason(
+    public async Task A_receivers_answer_other_than_200_and_201_fails_the_report_with_TellusTalks_reason(
         HttpStatusCode answer,
         string failedReason)
     {

@@ -146,6 +146,9 @@ from PTS's range for fiction, and no account is named.
 - **2026-11-25:** a receiver that answers `204 No Content` → the report failed, and the admin's log showed Delivery
   Failed (21) with `failed_reason` `HTTPError: Error Code: 204` and `reason: No Content` on a second line. Nothing was
   sent again within an hour.
+- **2026-11-29:** a receiver that answers `201` → the admin's log showed the report Delivery Success (22); one that
+  answers `202` → Delivery Failed (21), with `failed_reason` `HTTPError: Error Code: 202` and `reason: Accepted` on a
+  second line.
 - **2026-11-24:** an SMS with an `html` of its own → a report whose `html` was the text, not the request's `html`.
 - **2026-11-24:** an SMS with `attachments` of one file → accepted; the report's `text` was the text alone, `quantity`
   `1`, and the admin's log listed the attachment's name.
@@ -350,9 +353,9 @@ is settled when someone observes the real thing.
 - What a reply contains, whether any report comes before the final one, and which other values a report's status
   takes.
 - What a report in another `content_type` holds.
-- Whether a receiver's status other than `200`, `204`, `401` and `500` fails a report, such as `201` or `202`, and what
-  K8's log gives for a receiver it cannot reach; the emulator takes every status but `200` to fail a report, and gives
-  no `failedReason` for a receiver it cannot reach.
+- Whether a receiver's status other than `200`, `201`, `202`, `204`, `401` and `500` fails a report, such as `203`; the
+  emulator takes every status but `200` and `201` to fail a report.
+- What K8's log gives for a receiver it cannot reach; the emulator gives no `failedReason` for one.
 - Whether an absent `subject` and `subject: ""` count as the same in the key of a duplicate; the emulator takes them as
   the same.
 - Duplicates on channels other than SMS, and what their key is; a log of 2026-11-14 showed an e-mail held back 36 seconds

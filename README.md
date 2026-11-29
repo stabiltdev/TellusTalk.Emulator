@@ -336,9 +336,9 @@ The request carries `Content-Type: application/json`, `Accept: */*`, a `webpages
 in the settings is recorded as not sent, since TellusTalk's other report formats have not been seen.
 
 Every attempt, with the receiver's status or why it was not sent, is kept on the message: on the page and in the read
-API's `reports`. TellusTalk was seen to log a report delivered on a `200` and failed on a `204`, `401` or `500`; the
-emulator takes every answer but `200` to fail it, so an attempt that met another answer, or none in time, also carries
-the reason TellusTalk's log gives it. The emulator checks the receiver's certificate, so from inside a container an app
+API's `reports`. TellusTalk was seen to log a report delivered on a `200` or `201` and failed on a `202`, `204`, `401`
+or `500`; the emulator takes every answer but `200` and `201` to fail it, so an attempt that met another answer, or none
+in time, also carries the reason TellusTalk's log gives it. The emulator checks the receiver's certificate, so from inside a container an app
 on the host is best given an `http://host.docker.internal:<port>/…` address.
 
 <picture>
@@ -415,7 +415,7 @@ A message:
   part begins in `text`.
 - `reports` lists every report attempt, oldest first. `sent` says whether the report reached the receiver, whatever it
   answered; `outcome` is the receiver's status, or why the report was not sent or not delivered. `failedReason` is the
-  `failed_reason` TellusTalk's log gives a report it fails. A receiver that answers anything but `200` gets
+  `failed_reason` TellusTalk's log gives a report it fails. A receiver that answers anything but `200` or `201` gets
   `HTTPError: Error Code: <status>` with `reason: <reason phrase>` on a second line, such as `204` and `No Content`; one
   that does not answer within 60 seconds gets `RequestError: Internal request timed out, url: ` and the URL. It is
   `null` otherwise, a receiver that cannot be reached included, since TellusTalk's text for that has not been seen.
