@@ -261,6 +261,23 @@ for the sender fields.
 - **2026-11-17:** each refusal of these fields but `billing_id`'s → a row in the admin's log, Blocked (1), with the
   refusal's text as `failed_reason`. The refusal of `billing_id` and the `500`s had no row.
 
+### Bodies K8 does not read as a send
+
+- **2026-11-29:** JSON without its closing brace, and an empty body, each as `application/json` → `400` with
+  `Content-Type: text/html; charset=utf-8` and `key: to is missing or empty`, as for a body without `to`. The admin's
+  log had a row for each, Blocked (1), with that text as `failed_reason` and `failed_details` `{}`; so K8 read both as
+  an empty object, and both counted toward the user's dispatches.
+- **2026-11-29:** a JSON list of two strings → `400` with `Content-Type: application/json` without a charset, and
+  errors in the form of pydantic, a Python validator, followed by a line break:
+  `[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":["sms:+46701740692","Probe V33d: a JSON list."]},{"type":"dict_type","loc":["list[dict[any,any]]",0],"msg":"Input should be a valid dictionary","input":"sms:+46701740692"},{"type":"dict_type","loc":["list[dict[any,any]]",1],"msg":"Input should be a valid dictionary","input":"Probe V33d: a JSON list."}]`,
+  the list written without the spaces it was sent with. So K8 validates a body as an object or a list of objects.
+- **2026-11-29:** a JSON body of 71 bytes as `text/plain` → the same kind of `400`, with an error for the object and
+  one of type `list_type`, `Input should be a valid list`, for the list, each with
+  `"input":"<Excluded bytes:len=71>"`. So K8 did not read the body as JSON.
+- **2026-11-29:** a JSON list of two send objects → `200` with `job_id`, `job_uuid` and `job_size` `2`, without
+  `log_uuid`: one job for both, as a send to two recipients is answered.
+- **2026-11-29:** the validator's refusals → no row in the admin's log.
+
 ### Duplicates
 
 Observed with fresh test users sending to numbers from PTS's range for fiction, each with `report_to` on a local
@@ -339,6 +356,12 @@ is settled when someone observes the real thing.
 - What a report's `text` is for an empty `subject`; the emulator takes it as no subject.
 - What else TellusTalk refuses, apart from a missing `Authorization`, the sender fields and the fields above, and with
   what text.
+- How K8 reads JSON that is false by Python's truth test, such as `null`, `[]` or `""`, and an empty body of another
+  type than JSON; the emulator reads each as an empty object, as K8 read JSON that does not parse.
+- What K8 does with a body of another type than JSON, XML, a form and `text/plain`, or without a type; the emulator
+  hands its bytes to the validator, as K8 did for `text/plain`.
+- How K8 writes a value in its validator's errors that is no ASCII string, such as a decimal or a letter such as `å`;
+  the emulator writes it as it writes the answer to a send.
 - What K8 answers another method than `GET` and `POST` on `send/v1`, and a method or a path it does not serve without
   credentials; the emulator answers every other method as `GET`, and a path as `send/v2`, credentials or not.
 - What K8 answers when it fails for a reason of its own: the `4xx` and `5xx` a test arms are plain text with the reason

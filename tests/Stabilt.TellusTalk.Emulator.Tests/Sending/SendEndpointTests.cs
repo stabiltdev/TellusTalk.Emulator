@@ -55,17 +55,50 @@ public sealed class SendEndpointTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task A_body_that_is_not_JSON_is_refused_as_the_emulators_limit()
+    [Theory]
+    [InlineData("application/xml")]
+    [InlineData("application/x-www-form-urlencoded")]
+    public async Task An_XML_or_form_body_is_refused_as_the_emulators_limit(string contentType)
     {
         await using var emulator = new EmulatorFactory();
 
-        using var response = await emulator.Send(Probe, contentType: "text/plain");
+        using var response = await emulator.Send(Probe, contentType: contentType);
 
         response.StatusCode.Should().Be(HttpStatusCode.UnsupportedMediaType);
         response.Content.Headers.ContentType!.ToString().Should().Be("text/plain; charset=utf-8");
         (await Body(response)).Should().Be(
             "TellusTalk Emulator: the emulator takes JSON bodies only. TellusTalk itself also takes XML and form bodies.");
+    }
+
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData("application/octet-stream")]
+    public async Task A_body_of_another_type_is_refused_as_k8_refuses_its_bytes(string contentType)
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            """{"to":"sms:+46701740692","text":"Probe V33f: JSON sent as text/plain."}""",
+            contentType: contentType);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/json");
+        (await Body(response)).Should().Be(
+            """[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":"<Excluded bytes:len=71>"},{"type":"list_type","loc":["list[dict[any,any]]"],"msg":"Input should be a valid list","input":"<Excluded bytes:len=71>"}]""" + "\n");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_JSON_list_is_refused_as_k8_refuses_it()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send("""["sms:+46701740692", "Probe V33d: a JSON list."]""");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/json");
+        (await Body(response)).Should().Be(
+            """[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":["sms:+46701740692","Probe V33d: a JSON list."]},{"type":"dict_type","loc":["list[dict[any,any]]",0],"msg":"Input should be a valid dictionary","input":"sms:+46701740692"},{"type":"dict_type","loc":["list[dict[any,any]]",1],"msg":"Input should be a valid dictionary","input":"Probe V33d: a JSON list."}]""" + "\n");
     }
 
     [Fact]
@@ -78,16 +111,21 @@ public sealed class SendEndpointTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task JSON_that_does_not_parse_is_refused_as_the_emulators_limit()
+    [Theory]
+    [InlineData("{", "application/json")]
+    [InlineData("", "application/json")]
+    [InlineData("", "text/plain")]
+    public async Task JSON_that_does_not_parse_and_an_empty_body_are_refused_as_k8_refuses_a_body_without_to(
+        string body,
+        string contentType)
     {
         await using var emulator = new EmulatorFactory();
 
-        using var response = await emulator.Send("{");
+        using var response = await emulator.Send(body, contentType: contentType);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        response.Content.Headers.ContentType!.ToString().Should().Be("text/plain; charset=utf-8");
-        (await Body(response)).Should().Be("TellusTalk Emulator: the request body is not valid JSON.");
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be("key: to is missing or empty");
     }
 
     [Fact]
@@ -118,7 +156,10 @@ public sealed class SendEndpointTests
 
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized, Probe, "application/json", null)]
-    [InlineData(HttpStatusCode.UnsupportedMediaType, Probe, "text/plain", "tester")]
+    [InlineData(HttpStatusCode.UnsupportedMediaType, Probe, "application/xml", "tester")]
+    [InlineData(HttpStatusCode.BadRequest, Probe, "text/plain", "tester")]
+    [InlineData(HttpStatusCode.BadRequest, "[1]", "application/json", "tester")]
+    [InlineData(HttpStatusCode.BadRequest, """[{"to":"sms:+46701740605","text":"Hej"}]""", "application/json", "tester")]
     [InlineData(HttpStatusCode.BadRequest, "{", "application/json", "tester")]
     [InlineData(HttpStatusCode.BadRequest, """{"text":"Hej"}""", "application/json", "tester")]
     [InlineData(HttpStatusCode.BadRequest, """{"to":"sms:+46701740605","text":"Hej","subject":5}""", "application/json", "tester")]

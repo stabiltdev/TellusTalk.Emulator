@@ -68,3 +68,4 @@ its `status` to `superseded by [ADR <identity>](<identity>.md)`, and update its 
 | [20261125-send-redirect-and-the-view-token-as-written](20261125-send-redirect-and-the-view-token-as-written.md) | Send redirect= and --LINK_VIEW-- in an SMS text as written, as K8 does | accepted |
 | [20261125-mirror-tellustalks-max-number-of-parts](20261125-mirror-tellustalks-max-number-of-parts.md) | Mirror TellusTalk's Max number of parts in the settings | accepted |
 | [20261129-answer-a-method-or-a-path-k8-does-not-serve-as-k8-does](20261129-answer-a-method-or-a-path-k8-does-not-serve-as-k8-does.md) | Answer a method or a path K8 does not serve as K8 does | accepted |
+| [20261129-answer-a-body-k8-does-not-read-as-a-send-as-k8-does](20261129-answer-a-body-k8-does-not-read-as-a-send-as-k8-does.md) | Answer a body K8 does not read as a send as K8 does | accepted |

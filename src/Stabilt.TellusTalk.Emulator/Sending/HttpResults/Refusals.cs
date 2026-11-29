@@ -6,7 +6,9 @@ internal static class Refusals
 
     public static FailureResult Failure(int statusCode) => new(statusCode);
 
-    public static TellusTalkRefusal TellusTalk(string text) => new(text);
+    public static TellusTalkRefusal TellusTalk(string text) => TellusTalkRefusal.OfText(text);
+
+    public static TellusTalkRefusal ValidationErrors(string errors) => TellusTalkRefusal.OfValidation(errors);
 
     public static TellusTalkError TellusTalkError(string text) => new(text);
 

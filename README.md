@@ -40,7 +40,7 @@ It sends nothing onward. Its only outgoing calls are the delivery reports to the
 | Platform | K8, `k8api.tellustalk.com` | The legacy platform, `api.tellustalk.com`; the HTTP-GET API; e-mail-to-SMS |
 | API | `POST /send/v1` | K8's other APIs |
 | Channel | SMS, with every field the specification defines for it; e-mail, fax, MMS, voice and groups, caught and listed | A view of their own, reports and hold-back for e-mail, fax, MMS, voice and groups; `log:` addresses, secure messages, signatures and payments, which are refused |
-| Body | JSON | XML and form bodies |
+| Body | JSON, and TellusTalk's refusals of a body it does not read as a send | XML and form bodies; a list of send objects as one job |
 | Delivery reports | JSON to http(s) URLs, automatically and on request | Reports by e-mail or SMS, other report formats, retries |
 | Replies | `reply_to` is kept and shown | Replies themselves |
 | Storage | In memory | Persistence: a restart empties the lists |
@@ -180,6 +180,12 @@ Assert.Empty(message.GetProperty("warnings").EnumerateArray());
 
 The emulator refuses:
 
+- a body TellusTalk does not read as a send, as TellusTalk answers it. JSON that does not parse, an empty body, and JSON
+  that is false by Python's truth test, such as `null` or `[]`, are read as an empty object, so they are refused for
+  their `to` below. JSON that is neither an object nor a list of objects, and a body of another type than JSON, XML or
+  a form, such as JSON sent as `text/plain`, are refused with `400` and the errors of TellusTalk's validator as
+  `application/json`, such as
+  `[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":"<Excluded bytes:len=71>"},{"type":"list_type","loc":["list[dict[any,any]]"],"msg":"Input should be a valid list","input":"<Excluded bytes:len=71>"}]`;
 - what TellusTalk refuses, each with TellusTalk's own text as `text/html`: a request without credentials, or with
   malformed ones, with `401`; and with `400`, in this order:
   - a `to` or `text` that is absent, null or empty, `0` and `false` included (`key: to is missing or empty`), or of
@@ -205,9 +211,9 @@ The emulator refuses:
   (`'str' object has no attribute 'pop'`). A list of objects, as the specification has it, passes. It comes before the
   refusals of the fields after `text`;
 - what it cannot record, each with a `text/plain` body that begins `TellusTalk Emulator:` and says it is the
-  emulator's limit: a body that is not JSON (`415`); and with a `400`, JSON that does not parse or is not an object,
-  recipient objects (the form secure messages and signatures take) as `to` or in it, a `to` list holding something other
-  than an address, and a `log:` recipient, which TellusTalk answers with a `log_href` the emulator cannot give.
+  emulator's limit: an XML or form body (`415`); and with a `400`, a list of send objects, which TellusTalk takes as one
+  job, recipient objects (the form secure messages and signatures take) as `to` or in it, a `to` list holding something
+  other than an address, and a `log:` recipient, which TellusTalk answers with a `log_href` the emulator cannot give.
 
 A request K8 does not serve is answered as K8 answers it, with TellusTalk's headers and credentials or not: another
 method than `POST` on `send/v1` with `404`, `Allow: POST` and `Method not supported: <method>` as `text/plain`; and a
