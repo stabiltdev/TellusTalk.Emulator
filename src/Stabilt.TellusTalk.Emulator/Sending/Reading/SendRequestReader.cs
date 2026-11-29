@@ -127,6 +127,7 @@ internal static class SendRequestReader
             MaxParts = ReadInt(body.SmsMaxParts),
             Udh = ReadString(body.SmsUdh),
             SingleThread = body.SmsSingleThread.ValueKind == JsonValueKind.True,
+            Flash = ReadFlash(body.SmsFlash),
             ScheduledSendTime = ReadString(body.ScheduledSendTime),
             ReportTo = reportTo,
             InvalidReportTo = invalidReportTo,
@@ -144,6 +145,16 @@ internal static class SendRequestReader
     /// </summary>
     private static string? ReadCharacterSet(SendRequestBody body) =>
         ReadString(body.SmsCharacterSet) ?? ReadString(body.SmsFormat);
+
+    /// <summary>
+    /// K8 sent <c>true</c> and <c>"true"</c> as a flash SMS and <c>"false"</c> as an ordinary one, so it does not read the
+    /// string by Python's truth test; whether it takes any other value as flash was not seen.
+    /// </summary>
+    private static bool ReadFlash(JsonElement value) =>
+        value.ValueKind == JsonValueKind.True || IsString(value, "true");
+
+    private static bool IsString(JsonElement value, string text) =>
+        value.ValueKind == JsonValueKind.String && string.Equals(value.GetString(), text, StringComparison.Ordinal);
 
     /// <summary>The addresses read, and those that could not be, as sent, for the answer to list.</summary>
     private static (List<ReportAddress> Addresses, List<string> Invalid) ReadReportAddresses(
@@ -339,12 +350,20 @@ internal static class SendRequestReader
                 value.ValueKind != JsonValueKind.Null &&
                 !Matches(expected, value))
             {
-                yield return new Warning(
-                    WarningCodes.WrongJsonType,
-                    name,
-                    $"'{name}' should be {Description(expected)}; TellusTalk accepts the request, but how it reads the value is unknown.");
+                yield return new Warning(WarningCodes.WrongJsonType, name, WrongTypeText(name, value, expected));
             }
         }
+    }
+
+    private static string WrongTypeText(string name, JsonElement value, JsonShape expected)
+    {
+        var flashString = string.Equals(name, "sms_flash", StringComparison.Ordinal) &&
+            (IsString(value, "true") || IsString(value, "false"));
+        var reading = flashString
+            ? $"TellusTalk reads the string \"{value.GetString()}\" as {value.GetString()}."
+            : "TellusTalk accepts the request, but how it reads the value is unknown.";
+
+        return $"'{name}' should be {Description(expected)}; {reading}";
     }
 
     private static bool Matches(JsonShape shape, JsonElement value) => shape switch

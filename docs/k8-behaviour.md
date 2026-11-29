@@ -94,6 +94,13 @@ from PTS's range for fiction, and no account is named.
 - **2026-11-25:** both in one text, from a test user → a real phone showed the text exactly as sent, with no link in
   place of either.
 
+### Flash SMS
+
+- **2026-11-29:** `sms_flash: true` → an iPhone showed the text in a dialog over the screen, with a button to dismiss
+  it and no sender; the admin's log did not mark the message as flash.
+- **2026-11-29:** `"sms_flash": "true"` → the same; `"sms_flash": "false"` → an ordinary SMS. So K8 does not read the
+  string by Python's truth test.
+
 ### Scheduled sends
 
 - **2026-11-24:** three sends scheduled for the same wall time, one without an offset, one with `Z` and one with
@@ -337,7 +344,8 @@ is settled when someone observes the real thing.
 - Whether a phone shows only the first 11 characters of a longer name that the user's Sender setting Text gives, and
   how it counts a character outside the GSM alphabet; the emulator cuts a name from `sms_originator_text`, `subject` or
   that setting to its first 11 code points, and never what a number field, a Number setting or the reply number gives.
-- Whether `"sms_flash": "true"` sends a flash SMS.
+- Whether K8 sends another value of `sms_flash` as flash, such as `1`, which it accepts, `"True"` or `"yes"`; the
+  emulator marks `true` and `"true"` only.
 - How TellusTalk treats the other rules the warnings cover.
 - What a reply contains, whether any report comes before the final one, and which other values a report's status
   takes.

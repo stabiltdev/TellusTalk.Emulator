@@ -513,6 +513,46 @@ public sealed class SendRequestReaderTests
         request.Fields["sms_flash"].GetString().Should().Be("true");
     }
 
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public void The_strings_true_and_false_in_sms_flash_are_warned_about_with_how_TellusTalk_reads_them(string value, bool flash)
+    {
+        var request = Accepted($$"""{"to":"sms:+46701740605","text":"Hej","sms_flash":"{{value}}"}""");
+
+        request.Flash.Should().Be(flash);
+        request.Warnings.Should().ContainSingle().Which.Should().Be(new Warning(
+            WarningCodes.WrongJsonType,
+            "sms_flash",
+            $"'sms_flash' should be true or false; TellusTalk reads the string \"{value}\" as {value}."));
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    [InlineData("null", false)]
+    [InlineData("1", false)]
+    [InlineData("\"True\"", false)]
+    [InlineData("\"yes\"", false)]
+    public void Flash_is_what_TellusTalk_was_seen_to_send_as_flash(string value, bool flash)
+    {
+        Accepted($$"""{"to":"sms:+46701740605","text":"Hej","sms_flash":{{value}}}""").Flash.Should().Be(flash);
+    }
+
+    [Fact]
+    public void A_request_without_sms_flash_is_no_flash()
+    {
+        Accepted("""{"to":"sms:+46701740605","text":"Hej"}""").Flash.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Another_string_in_sms_flash_is_warned_about_as_read_in_a_way_unknown()
+    {
+        Accepted("""{"to":"sms:+46701740605","text":"Hej","sms_flash":"yes"}""")
+            .Warnings.Should().ContainSingle().Which.Text.Should().Be(
+                "'sms_flash' should be true or false; TellusTalk accepts the request, but how it reads the value is unknown.");
+    }
+
     [Fact]
     public void A_string_where_the_schema_says_number_is_read_as_absent_with_a_warning()
     {
