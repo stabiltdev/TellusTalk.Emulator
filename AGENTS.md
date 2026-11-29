@@ -50,7 +50,6 @@ ASP.NET Core minimal APIs, Razor components rendered on the server, one containe
 | `tests/Stabilt.TellusTalk.Emulator.Client.Tests` | The client package against the emulator's host in memory |
 | `tests/Shared` | Files linked into the test projects: the licence acceptance, and in `Support`, `EmulatorFactory` and `ReportReceiver` |
 | `.github/workflows/ci.yml` | Build, format check, the image for the tests, and the tests; a `v*` tag publishes the image, then the packages |
-| `.github/dependabot.yml` | Weekly updates to the packages, the SDK and the actions; `Aspire.Hosting` takes security updates only |
 
 ## Commands
 

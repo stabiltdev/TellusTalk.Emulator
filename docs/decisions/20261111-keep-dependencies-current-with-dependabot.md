@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [ADR 20261129-keep-dependencies-current-with-an-upgrade-agent](20261129-keep-dependencies-current-with-an-upgrade-agent.md)
 date: 2026-11-11
 deciders: [Peter Hedberg]
 ---
