@@ -171,6 +171,10 @@ from PTS's range for fiction, and no account is named.
 - **2026-11-24:** an SMS with `attachments` of one file → accepted; the report's `text` was the text alone, `quantity`
   `1`, and the admin's log listed the attachment's name.
 - **2026-11-25:** an SMS with an `html` of its own and an attachment → a real phone showed the text alone.
+- **2026-11-29:** an SMS with `sms_validity_time: 60`, and one without it, to a phone switched off for ten minutes → the
+  admin's log showed each as Awaiting Report (20); both arrived when the phone came on, about ten and a half minutes
+  after the sends, and each got one report, delivered, then. No report came before it.
+- **2026-11-29:** a test user's settings offered no preliminary report.
 
 ### The user's report recipients
 
@@ -368,8 +372,10 @@ is settled when someone observes the real thing.
 - Whether K8 sends another value of `sms_flash` as flash, such as `1`, which it accepts, `"True"` or `"yes"`; the
   emulator marks `true` and `"true"` only.
 - How TellusTalk treats the other rules the warnings cover.
-- What a reply contains, whether any report comes before the final one, and which other values a report's status
-  takes.
+- What a reply contains.
+- Which values a report's status takes besides `txtDELIVERED`, `txtDELIVERY_FAILED` and `txtBLOCKED`, and what
+  TellusTalk's preliminary report is; the emulator sends those three, one report per message, whatever
+  `sms_validity_time` says.
 - How K8 writes in an XML report an `echo` that is not an object of strings, characters outside ASCII, and an `echo`
   key that is no XML name; the emulator writes what Python's ElementTree writes by default, as K8's empty elements
   suggest: an object as elements, a repeated key's last value at its first place, a key as written, and characters
