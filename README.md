@@ -233,8 +233,8 @@ TellusTalk was seen to correct quietly, becomes a warning on the message, shown 
 | `to-hyphens-removed` | Hyphens in a number; the emulator removes them after the spaces, as TellusTalk does in an SMS number. |
 | `to-not-digits` | A number that is not `+` followed by digits. |
 | `to-email-invalid` | An `email:` address without a name, `@` and a domain. |
-| `originator-text-too-long` | On an SMS, `sms_originator_text` over 11 characters; TellusTalk passes it on whole. |
-| `subject-too-long` | On an SMS, `subject` as the sender, named or chosen by TellusTalk, over 11 characters. |
+| `originator-text-too-long` | On an SMS, `sms_originator_text` over 11 characters; TellusTalk accepts it, and a phone shows its first 11. |
+| `subject-too-long` | On an SMS, `subject` as the sender, named or chosen by TellusTalk, over 11 characters; a phone shows its first 11. |
 | `originator-number-invalid` | On an SMS, `sms_originator_number` that is not `+` followed by digits; the reply number is shown instead, as TellusTalk sends it. |
 | `single-thread-without-replysms` | On an SMS, `sms_single_thread` when the source that decided the sender, or the user's Sender setting when it decided, is not `replysms`. |
 | `format-deprecated` | On an SMS, `sms_format`, which `sms_character_set` replaces. |
@@ -415,6 +415,9 @@ A message:
 - A single recipient's message takes the job's id; each of several recipients gets an id of its own in the same job.
 - `channel` is `sms`, `email`, `fax`, `mms`, `voice` or `group`. For another channel than SMS, `to` is its address
   after the prefix, `text` is the request's `text` as sent, and `sender` and `parts` are `null`.
+- `sender.shown` is what the phone shows. A name over 11 characters, from `sms_originator_text`, `subject` or a Sender
+  setting of `text:<name>`, is cut to its first 11, as a phone showed it; `fields` keeps it whole. A number is never
+  cut.
 - `sender.source` is the source the request named, else the field TellusTalk chose (`subject`, `text` or `number`),
   else `account` when the settings decided; whether the request named it is in `fields`. `fromAccount` says the shown
   sender came from the settings or the reply number rather than from the request.

@@ -12,8 +12,6 @@ namespace Stabilt.TellusTalk.Emulator.Sending.Reading;
 /// </summary>
 internal static class SendRequestRules
 {
-    public const int MaxSenderNameLength = 11;
-
     private const string UnknownSourceSuffix = "; must be one of frozenset({'replysms', 'number', 'text', 'subject'})";
 
     private const string UnknownCharacterSetSuffix =
@@ -246,20 +244,22 @@ internal static class SendRequestRules
 
     private static IEnumerable<Warning> SenderWarnings(SendRequest request)
     {
-        if (request.OriginatorText is { Length: > MaxSenderNameLength } text)
+        if (request.OriginatorText is { } text && SenderName.Length(text) > SenderName.MaxLength)
         {
             yield return new Warning(
                 WarningCodes.OriginatorTextTooLong,
                 "sms_originator_text",
-                $"The sender name '{text}' has {text.Length} characters; the specification allows {MaxSenderNameLength}, and TellusTalk passes it on whole.");
+                $"The sender name '{text}' {TooLong(text)}");
         }
 
-        if (SenderResolver.RequestSource(request) is "subject" && request.Subject is { Length: > MaxSenderNameLength } subject)
+        if (SenderResolver.RequestSource(request) is "subject" &&
+            request.Subject is { } subject &&
+            SenderName.Length(subject) > SenderName.MaxLength)
         {
             yield return new Warning(
                 WarningCodes.SubjectTooLong,
                 "subject",
-                $"The subject '{subject}' is the sender and has {subject.Length} characters; the specification allows {MaxSenderNameLength}.");
+                $"The subject '{subject}' is the sender and {TooLong(subject)}");
         }
 
         if (request.OriginatorNumber is { } number && !PhoneNumbers.IsPlusDigits(number))
@@ -270,6 +270,10 @@ internal static class SendRequestRules
                 $"The sender number '{number}' is not '+' followed by digits, as the specification asks.");
         }
     }
+
+    private static string TooLong(string name) =>
+        $"has {SenderName.Length(name)} characters; the specification allows {SenderName.MaxLength}, and a phone " +
+        $"shows the first {SenderName.MaxLength}, '{SenderName.Shown(name)}'.";
 
     private static IEnumerable<Warning> EncodingWarnings(SendRequest request)
     {
