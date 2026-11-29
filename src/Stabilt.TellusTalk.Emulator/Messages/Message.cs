@@ -4,7 +4,7 @@ namespace Stabilt.TellusTalk.Emulator.Messages;
 
 /// <summary>One recipient's message, as the emulator caught it.</summary>
 /// <param name="Id">A single recipient's message takes the job's id; each of several gets its own.</param>
-/// <param name="JobId">The id the send answered with, shared by every recipient of one request.</param>
+/// <param name="JobId">The id the send answered with, shared by every recipient of one body, a list's included.</param>
 /// <param name="DueAt"><c>null</c> for a message sent at once.</param>
 /// <param name="Text">What the recipient gets; for an SMS, what the phone shows, the header included.</param>
 /// <param name="Sms">Present exactly when <c>To.Channel</c> is <c>Sms</c>.</param>

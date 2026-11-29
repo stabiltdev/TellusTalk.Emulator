@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
+using Microsoft.Extensions.DependencyInjection;
+using Stabilt.TellusTalk.Emulator.Messages;
 using Stabilt.TellusTalk.Emulator.Tests.Support;
 
 namespace Stabilt.TellusTalk.Emulator.Tests.Page;
@@ -626,6 +628,22 @@ public sealed class PageTests
             }
             """.ReplaceLineEndings("\n"));
         page.QuerySelector("#detail .tt-request pre.sent")!.TextContent.Should().Be(body);
+    }
+
+    [Fact]
+    public async Task The_readable_request_of_a_list_masks_the_header_values_of_every_send_object()
+    {
+        await using var emulator = new EmulatorFactory();
+        await Send(emulator, """[{"to":"sms:+46701740605","text":"The first"},{"to":"sms:+46701740606","text":"The second","report_to":"https:{\"headers\":{\"Authorization\":\"Basic dGVzdA==\"}}://example.se/reports"}]""");
+        var first = emulator.Services
+            .GetRequiredService<MessageStore>()
+            .List(to: "+46701740605")
+            .Single();
+
+        using var page = await Page(emulator, $"?id={first.Id}");
+
+        page.QuerySelector("#detail .tt-request pre.readable")!.TextContent
+            .Should().Contain("\\\"Authorization\\\":\\\"••••••\\\"").And.NotContain("dGVzdA==");
     }
 
     [Fact]

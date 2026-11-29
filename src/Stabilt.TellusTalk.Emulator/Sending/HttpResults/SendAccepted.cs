@@ -60,23 +60,26 @@ internal sealed record SendResponse(
 
     /// <summary>
     /// K8 gives the job's id as each of its ids, and the number of recipients as the size, blocked ones included. With
-    /// several recipients each message has a log id of its own, and K8 answers with none.
+    /// several recipients each message has a log id of its own, and K8 answers with none. How K8 lists the entries of
+    /// several objects of a list was not seen; each list holds them all, in the list's order.
     /// </summary>
-    public static SendResponse From(SendJob job, SendRequest request) => new(
+    public static SendResponse From(SendJob job, IReadOnlyList<SendRequest> requests) => new(
         job.JobId,
         job.JobId,
-        Invalid(request.InvalidReportTo, UnknownAddressType),
-        Invalid(request.InvalidReplyTo, UnknownAddressType),
+        Invalid(requests.SelectMany(request => request.InvalidReportTo), UnknownAddressType),
+        Invalid(requests.SelectMany(request => request.InvalidReplyTo), UnknownAddressType),
         job.Size == 1 ? job.JobId : null,
-        Blocked(request.Recipients),
+        Blocked(requests.SelectMany(request => request.Recipients)),
         job.Size);
 
-    private static List<InvalidAddress>? Invalid(IReadOnlyList<string> addresses, string error) =>
-        addresses.Count == 0
-            ? null
-            : [.. addresses.Select(address => new InvalidAddress(address, error))];
+    private static List<InvalidAddress>? Invalid(IEnumerable<string> addresses, string error)
+    {
+        List<InvalidAddress> invalid = [.. addresses.Select(address => new InvalidAddress(address, error))];
 
-    private static List<InvalidAddress>? Blocked(IReadOnlyList<Recipient> recipients)
+        return invalid.Count == 0 ? null : invalid;
+    }
+
+    private static List<InvalidAddress>? Blocked(IEnumerable<Recipient> recipients)
     {
         List<InvalidAddress> invalid =
         [

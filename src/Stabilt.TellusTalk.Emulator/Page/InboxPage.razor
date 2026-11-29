@@ -1,5 +1,6 @@
 @* The page: the tabs over a list of messages, and the selected message beside it. The list and the detail live here
    rather than in components of their own, since a component's parameters are public and the message is not. *@
+@using Stabilt.TellusTalk.Emulator.Sending.Reading
 @inject MessageStore Store
 @inject TimeProvider Time
 
@@ -269,16 +270,23 @@
                 <pre class="sent">@message.RawRequest</pre>
             </section></text>;
 
-    /// <summary>The readable view masks what the address list masks; As sent shows the request exactly, as it says.</summary>
+    /// <summary>
+    /// The readable view masks what the address list masks, for every send object of a list; As sent shows the request
+    /// exactly, as it says.
+    /// </summary>
     private static Dictionary<string, string> MaskedAddresses(Message message) =>
-        message.Request.ReportTo
-            .Concat(message.Request.ReplyTo)
+        BodyRequests(message)
+            .SelectMany(request => request.ReportTo.Concat(request.ReplyTo))
             .Where(address => address.Headers.Count > 0)
             .DistinctBy(address => address.AsSent)
             .ToDictionary(
                 address => address.AsSent,
                 address => address.WithHeaderValuesMasked(Mask),
                 StringComparer.Ordinal);
+
+    /// <summary>A list's body holds the other send objects' addresses too, which only reading it again gives.</summary>
+    private static IReadOnlyList<SendRequest> BodyRequests(Message message) =>
+        SendRequestReader.Read(message.RawRequest) is AcceptedList list ? list.Requests : [message.Request];
 
     private static RenderFragment DeleteButton(Message message) =>
         @<button type="button" class="tt-btn" data-delete="@message.Id">Delete</button>;

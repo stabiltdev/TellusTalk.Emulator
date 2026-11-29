@@ -161,7 +161,7 @@ public sealed class ReportFormatTests
         var factory = new MessageFactory(_time, Options.Create(new EmulatorOptions()));
 
         return factory
-            .Create(request, "tester", json)
+            .Create([request], "tester", json)
             .Messages
             .Single();
     }

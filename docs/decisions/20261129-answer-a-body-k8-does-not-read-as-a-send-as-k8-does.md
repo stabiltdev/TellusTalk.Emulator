@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [ADR 20261129-take-a-list-of-send-objects-as-one-job](20261129-take-a-list-of-send-objects-as-one-job.md)
 date: 2026-11-29
 deciders: [Peter Hedberg]
 ---

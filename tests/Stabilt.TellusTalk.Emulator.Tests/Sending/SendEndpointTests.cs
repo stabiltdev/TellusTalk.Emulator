@@ -159,7 +159,7 @@ public sealed class SendEndpointTests
     [InlineData(HttpStatusCode.UnsupportedMediaType, Probe, "application/xml", "tester")]
     [InlineData(HttpStatusCode.BadRequest, Probe, "text/plain", "tester")]
     [InlineData(HttpStatusCode.BadRequest, "[1]", "application/json", "tester")]
-    [InlineData(HttpStatusCode.BadRequest, """[{"to":"sms:+46701740605","text":"Hej"}]""", "application/json", "tester")]
+    [InlineData(HttpStatusCode.BadRequest, """{"to":"log:+46701740605","text":"Hej"}""", "application/json", "tester")]
     [InlineData(HttpStatusCode.BadRequest, "{", "application/json", "tester")]
     [InlineData(HttpStatusCode.BadRequest, """{"text":"Hej"}""", "application/json", "tester")]
     [InlineData(HttpStatusCode.BadRequest, """{"to":"sms:+46701740605","text":"Hej","subject":5}""", "application/json", "tester")]
@@ -357,6 +357,63 @@ public sealed class SendEndpointTests
         using var response = await emulator.Send("""{"to":["sms:+46701740605","sms:+46701740606"],"text":"Hej"}""");
 
         (await Answer(response)).Should().Be("""{"job_id":"<id>","job_uuid":"<id>","job_size":2}""");
+    }
+
+    [Fact]
+    public async Task A_list_of_send_objects_is_answered_as_one_job_as_k8_answers_it()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            """[{"to": "sms:+46701740691", "text": "Probe V33i: the first of a list."}, {"to": "sms:+46701740692", "text": "Probe V33i: the second of a list."}]""");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/json");
+        (await Answer(response)).Should().Be("""{"job_id":"<id>","job_uuid":"<id>","job_size":2}""");
+        var messages = Store(emulator).List(MessageState.Sent);
+        messages
+            .Select(message => message.Text)
+            .Should().BeEquivalentTo(["Probe V33i: the first of a list.", "Probe V33i: the second of a list."]);
+        messages.Should().AllSatisfy(message => message.Id.Should().NotBe(message.JobId));
+    }
+
+    [Fact]
+    public async Task An_answer_to_a_list_lists_what_every_send_object_could_not_use_in_the_lists_order()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            """[{"to":"sms:+4670174062X","text":"The first","report_to":"not an address"},{"to":["sms:+46701740605","sms:+4670174063X"],"text":"The second","report_to":"no address either"}]""");
+
+        (await Answer(response)).Should().Be(
+            """{"job_id":"<id>","job_uuid":"<id>","invalid_report_to":[{"address":"not an address","error":"Unknown Address Type"},{"address":"no address either","error":"Unknown Address Type"}],"invalid_recipients":[{"address":"sms:+4670174062X","error":"Number Not Numeric"},{"address":"sms:+4670174063X","error":"Number Not Numeric"}],"job_size":3}""");
+    }
+
+    [Fact]
+    public async Task A_list_with_a_send_object_k8_refuses_is_refused_and_nothing_in_it_is_caught()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send("""[{"to":"sms:+46701740605","text":"Hej"},{"text":"Hej"}]""");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be("key: to is missing or empty");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_send_object_that_repeats_another_of_its_list_is_held_back()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            """[{"to":"sms:+46701740605","text":"Hej"},{"to":"sms:+46701740605","text":"Hej"}]""");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var sent = Store(emulator).List(MessageState.Sent).Should().ContainSingle().Subject;
+        Store(emulator).List(MessageState.Blocked)
+            .Should().ContainSingle().Which.DuplicateOf.Should().Be(sent.Id);
     }
 
     [Fact]

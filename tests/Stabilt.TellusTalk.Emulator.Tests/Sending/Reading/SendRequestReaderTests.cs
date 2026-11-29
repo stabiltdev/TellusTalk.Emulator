@@ -51,10 +51,67 @@ public sealed class SendRequestReaderTests
     }
 
     [Fact]
-    public void A_list_of_send_objects_is_refused_as_the_emulators_limit()
+    public void A_list_of_send_objects_is_read_as_a_request_for_each_in_the_lists_order()
     {
-        Read("""[{"to":"sms:+46701740605","text":"Hej"},{"to":"sms:+46701740606","text":"Hej"}]""").Should().Be(new Refused(
-            "TellusTalk Emulator: the emulator takes one send object, not a list of them. TellusTalk itself takes a list as one job."));
+        var requests = AcceptedList("""[{"to": "sms:+46701740691", "text": "Probe V33i: the first of a list."}, {"to": "sms:+46701740692", "text": "Probe V33i: the second of a list."}]""");
+
+        requests
+            .Select(request => request.Recipients.Single().Address)
+            .Should().Equal("+46701740691", "+46701740692");
+        requests
+            .Select(request => request.Text)
+            .Should().Equal("Probe V33i: the first of a list.", "Probe V33i: the second of a list.");
+    }
+
+    [Fact]
+    public void Each_request_of_a_list_is_warned_about_first_that_the_body_is_a_list()
+    {
+        var requests = AcceptedList("""[{"to":"sms:+46701740605","text":"Hej","colour":"red"},{"to":"sms:+46701740606","text":"Hej"}]""");
+
+        requests[0].Warnings
+            .Select(warning => warning.Code)
+            .Should().Equal(WarningCodes.BodyIsAList, WarningCodes.UnknownField);
+        requests[1].Warnings.Should().ContainSingle().Which.Should().Be(new Warning(
+            WarningCodes.BodyIsAList,
+            null,
+            "The body is a list of send objects, which TellusTalk's specification does not define; TellusTalk takes the list as one job."));
+    }
+
+    [Fact]
+    public void Each_request_of_a_list_keeps_its_own_fields()
+    {
+        var requests = AcceptedList("""[{"to":"sms:+46701740605","text":"Hej","subject":"Acme"},{"to":"sms:+46701740606","text":"Hej"}]""");
+
+        requests[0].Fields.Keys.Should().Equal("to", "text", "subject");
+        requests[1].Fields.Keys.Should().Equal("to", "text");
+    }
+
+    [Fact]
+    public void A_list_of_one_send_object_is_read_as_a_list()
+    {
+        AcceptedList("""[{"to":"sms:+46701740605","text":"Hej"}]""").Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("""[{"to":"sms:+46701740605","text":"Hej"},{"text":"Hej"}]""", "key: to is missing or empty")]
+    [InlineData("""[{"to":"sms:+46701740605"},{"text":"Hej"}]""", "key: text is missing or empty")]
+    public void The_first_send_object_k8_refuses_refuses_the_list(string json, string text)
+    {
+        Read(json).Should().Be(new RefusedByTellusTalk(text));
+    }
+
+    [Fact]
+    public void A_send_object_the_emulator_cannot_record_refuses_the_list()
+    {
+        Read("""[{"to":"sms:+46701740605","text":"Hej"},{"to":"log:+46701740606","text":"Hej"}]""").Should().Be(new Refused(
+            "TellusTalk Emulator: the emulator does not handle log: recipients, which TellusTalk answers with a log_href the emulator cannot give. TellusTalk itself accepts them."));
+    }
+
+    [Fact]
+    public void A_send_object_k8_fails_on_fails_the_list()
+    {
+        Read("""[{"to":"sms:+46701740605","text":"Hej"},{"to":"sms:+46701740606","text":"Hej","attachments":null}]""")
+            .Should().Be(new FailedInTellusTalk("'NoneType' object is not iterable"));
     }
 
     [Fact]
@@ -739,4 +796,7 @@ public sealed class SendRequestReaderTests
 
     private static SendRequest Accepted(string json) =>
         Read(json).Should().BeOfType<Accepted>().Subject.Request;
+
+    private static IReadOnlyList<SendRequest> AcceptedList(string json) =>
+        Read(json).Should().BeOfType<AcceptedList>().Subject.Requests;
 }
