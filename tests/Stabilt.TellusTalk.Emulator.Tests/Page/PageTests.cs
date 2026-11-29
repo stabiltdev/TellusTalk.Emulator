@@ -209,6 +209,19 @@ public sealed class PageTests
     }
 
     [Fact]
+    public async Task The_phone_and_the_sender_line_show_the_first_eleven_characters_of_a_longer_name()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Hej","sms_originator_text":"ProbeProbe12"}""");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        var detail = page.QuerySelector("#detail")!;
+        detail.QuerySelector(".tt-phone .name")!.TextContent.Should().Be("ProbeProbe1");
+        detail.TextContent.Should().Contain("From ProbeProbe1, shown as a name.");
+    }
+
+    [Fact]
     public async Task A_message_without_sender_fields_says_the_sender_setting_decides()
     {
         await using var emulator = new EmulatorFactory();

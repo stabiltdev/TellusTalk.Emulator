@@ -16,25 +16,31 @@ public sealed class SendRequestRulesTests
     };
 
     [Fact]
-    public void A_sender_name_over_eleven_characters_is_warned_about()
+    public void A_sender_name_over_eleven_characters_is_warned_about_with_what_a_phone_shows()
     {
         SendRequestRules.CheckSms(Plain with { OriginatorSource = "text", OriginatorText = "ProbeProbe12" })
-            .Should().ContainSingle().Which.Should().Match<Warning>(warning =>
-                warning.Code == WarningCodes.OriginatorTextTooLong && warning.Field == "sms_originator_text");
+            .Should().ContainSingle().Which.Should().Be(new Warning(
+                WarningCodes.OriginatorTextTooLong,
+                "sms_originator_text",
+                "The sender name 'ProbeProbe12' has 12 characters; the specification allows 11, and a phone shows the first 11, 'ProbeProbe1'."));
     }
 
-    [Fact]
-    public void A_sender_name_of_eleven_characters_is_not_warned_about()
+    [Theory]
+    [InlineData("ProbeProbe1")]
+    [InlineData("ProbeProbe😀")]
+    public void A_sender_name_of_eleven_characters_is_not_warned_about(string name)
     {
-        SendRequestRules.CheckSms(Plain with { OriginatorSource = "text", OriginatorText = "ProbeProbe1" }).Should().BeEmpty();
+        SendRequestRules.CheckSms(Plain with { OriginatorSource = "text", OriginatorText = name }).Should().BeEmpty();
     }
 
     [Fact]
-    public void A_subject_as_sender_over_eleven_characters_is_warned_about()
+    public void A_subject_as_sender_over_eleven_characters_is_warned_about_with_what_a_phone_shows()
     {
         SendRequestRules.CheckSms(Plain with { OriginatorSource = "subject", Subject = "AcmeMessages" })
-            .Should().ContainSingle().Which.Should().Match<Warning>(warning =>
-                warning.Code == WarningCodes.SubjectTooLong && warning.Field == "subject");
+            .Should().ContainSingle().Which.Should().Be(new Warning(
+                WarningCodes.SubjectTooLong,
+                "subject",
+                "The subject 'AcmeMessages' is the sender and has 12 characters; the specification allows 11, and a phone shows the first 11, 'AcmeMessage'."));
     }
 
     [Fact]

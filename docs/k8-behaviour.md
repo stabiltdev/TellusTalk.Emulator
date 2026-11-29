@@ -161,6 +161,8 @@ message or Failed with message) and an address, and one language for them all.
 
 - **2026-11-07:** a send without sender fields → the phone did not show the specification's `replysms` default; it
   showed what the account's Sender setting said (see the user's Sender setting below).
+- **2026-11-29:** `sms_originator_text` of 12 and of 16 characters, and a `subject` of 13 characters as the sender → an
+  iPhone showed the first 11 characters of each, and the admin's log showed each whole as the sender.
 
 ### The user's Sender setting
 
@@ -332,7 +334,10 @@ is settled when someone observes the real thing.
   what text.
 - What K8 answers when it fails for a reason of its own: the `4xx` and `5xx` a test arms are plain text with the reason
   phrase, as the specification shows them.
-- What the phone shows for a sender name over 11 characters, and whether `"sms_flash": "true"` sends a flash SMS.
+- Whether a phone shows only the first 11 characters of a longer name that the user's Sender setting Text gives, and
+  how it counts a character outside the GSM alphabet; the emulator cuts a name from `sms_originator_text`, `subject` or
+  that setting to its first 11 code points, and never what a number field, a Number setting or the reply number gives.
+- Whether `"sms_flash": "true"` sends a flash SMS.
 - How TellusTalk treats the other rules the warnings cover.
 - What a reply contains, whether any report comes before the final one, and which other values a report's status
   takes.
