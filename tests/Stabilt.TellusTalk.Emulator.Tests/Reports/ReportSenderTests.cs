@@ -189,8 +189,45 @@ public sealed class ReportSenderTests
         attempts.Should().ContainSingle().Which.Should().Match<ReportAttempt>(attempt => !attempt.Sent && attempt.Outcome.StartsWith("Not delivered:", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(
+        "https://report.invalid/reports",
+        "RequestError: OSError (type=ClientConnectorDNSError; ex=-2 Cannot connect to host report.invalid:443 ssl:default [Name or service not known]), url: https://report.invalid/reports")]
+    [InlineData(
+        "http://report.invalid:8080/reports",
+        "RequestError: OSError (type=ClientConnectorDNSError; ex=-2 Cannot connect to host report.invalid:8080 ssl:default [Name or service not known]), url: http://report.invalid:8080/reports")]
+    public async Task A_receiver_whose_host_does_not_resolve_fails_the_report_with_TellusTalks_reason(
+        string reportTo,
+        string failedReason)
+    {
+        await using var emulator = new EmulatorFactory();
+        emulator.Reports.UnresolvableHosts.Add("report.invalid");
+        var message = await Sent(emulator, JsonSerializer.Serialize(new { to = "sms:+46701740605", text = "Hej", report_to = reportTo }));
+
+        var attempts = await Sender(emulator)
+            .Send(message, ReportStatus.Delivered, TestContext.Current.CancellationToken);
+
+        var attempt = attempts.Should().ContainSingle().Subject;
+        attempt.Sent.Should().BeFalse();
+        attempt.Outcome.Should().StartWith("Not delivered:");
+        attempt.FailedReason.Should().Be(failedReason);
+    }
+
     [Fact]
-    public async Task An_unreachable_receiver_gets_no_failed_reason()
+    public async Task A_host_that_does_not_resolve_on_the_network_gets_TellusTalks_reason()
+    {
+        await using var emulator = new EmulatorFactory { ReportsOverTheNetwork = true };
+        var message = await Sent(emulator, """{"to":"sms:+46701740605","text":"Hej","report_to":"http://report.invalid/reports"}""");
+
+        var attempts = await Sender(emulator)
+            .Send(message, ReportStatus.Delivered, TestContext.Current.CancellationToken);
+
+        attempts.Should().ContainSingle().Which.FailedReason.Should().Be(
+            "RequestError: OSError (type=ClientConnectorDNSError; ex=-2 Cannot connect to host report.invalid:80 ssl:default [Name or service not known]), url: http://report.invalid/reports");
+    }
+
+    [Fact]
+    public async Task A_receiver_that_refuses_the_connection_gets_no_failed_reason()
     {
         await using var emulator = new EmulatorFactory();
         emulator.Reports.Unreachable = true;

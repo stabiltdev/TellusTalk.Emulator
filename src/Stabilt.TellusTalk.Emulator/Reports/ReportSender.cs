@@ -66,14 +66,13 @@ internal sealed class ReportSender(IHttpClientFactory clients, TimeProvider time
         }
         catch (HttpRequestException exception)
         {
-            // TellusTalk's failed_reason for a receiver that cannot be reached has not been seen.
             return new ReportAttempt(
                 now,
                 status,
                 address.Target,
                 Sent: false,
                 $"Not delivered: {exception.Message}",
-                FailedReason: null);
+                FailedReason(address, exception));
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -85,6 +84,24 @@ internal sealed class ReportSender(IHttpClientFactory clients, TimeProvider time
                 "Not delivered: the receiver did not answer in time.",
                 $"RequestError: Internal request timed out, url: {address.Target}");
         }
+    }
+
+    /// <summary>
+    /// aiohttp's text for a host that does not resolve, as K8's log was seen to give it for an https host; aiohttp writes
+    /// <c>ssl:default</c> for http too. K8's text for any other failure to connect has not been seen.
+    /// </summary>
+    private static string? FailedReason(ReportAddress address, HttpRequestException exception)
+    {
+        if (exception.HttpRequestError != HttpRequestError.NameResolutionError)
+        {
+            return null;
+        }
+
+        var url = new Uri(address.Target);
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"RequestError: OSError (type=ClientConnectorDNSError; ex=-2 Cannot connect to host {url.IdnHost}:{url.Port} ssl:default [Name or service not known]), url: {address.Target}");
     }
 
     /// <summary>

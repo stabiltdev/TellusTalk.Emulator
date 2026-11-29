@@ -149,6 +149,10 @@ from PTS's range for fiction, and no account is named.
 - **2026-11-29:** a receiver that answers `201` → the admin's log showed the report Delivery Success (22); one that
   answers `202` → Delivery Failed (21), with `failed_reason` `HTTPError: Error Code: 202` and `reason: Accepted` on a
   second line.
+- **2026-11-29:** a report to an https URL on a host under `.invalid` → Delivery Failed (21) a second after the report's
+  row, with `failed_reason`
+  `RequestError: OSError (type=ClientConnectorDNSError; ex=-2 Cannot connect to host <host>:443 ssl:default [Name or service not known]), url: `
+  and the URL.
 - **2026-11-24:** an SMS with an `html` of its own → a report whose `html` was the text, not the request's `html`.
 - **2026-11-24:** an SMS with `attachments` of one file → accepted; the report's `text` was the text alone, `quantity`
   `1`, and the admin's log listed the attachment's name.
@@ -355,7 +359,9 @@ is settled when someone observes the real thing.
 - What a report in another `content_type` holds.
 - Whether a receiver's status other than `200`, `201`, `202`, `204`, `401` and `500` fails a report, such as `203`; the
   emulator takes every status but `200` and `201` to fail a report.
-- What K8's log gives for a receiver it cannot reach; the emulator gives no `failedReason` for one.
+- What K8's log gives for a receiver it cannot reach for another reason than a host that does not resolve, such as a
+  refused connection or a certificate it does not trust, and for an `http://` host that does not resolve; the emulator
+  gives no `failedReason` for the first, and the text above with the URL's port for the second.
 - Whether an absent `subject` and `subject: ""` count as the same in the key of a duplicate; the emulator takes them as
   the same.
 - Duplicates on channels other than SMS, and what their key is; a log of 2026-11-14 showed an e-mail held back 36 seconds
