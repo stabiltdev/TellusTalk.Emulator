@@ -3,18 +3,18 @@ using Stabilt.TellusTalk.Emulator.Messages;
 namespace Stabilt.TellusTalk.Emulator.Reports;
 
 /// <summary>
-/// Reports a held-back send at once, as K8 posts its blocked report within half a second. The timer behind
-/// <see cref="AutomaticReports"/> works from a due time and may start after a test has moved the clock, so this reads
-/// each message from the store as it is held back. Each report is started as it arrives, so a receiver that never
-/// answers holds up no other.
+/// Reports a held-back send or a number K8 blocks at once, as K8 posts either blocked report within half a second. The
+/// timer behind <see cref="AutomaticReports"/> works from a due time and may start after a test has moved the clock, so
+/// this reads each message from the store as it is blocked. Each report is started as it arrives, so a receiver that
+/// never answers holds up no other.
 /// </summary>
-internal sealed class HeldBackReports(MessageStore store, ReportSender sender) : BackgroundService
+internal sealed class BlockedReports(MessageStore store, ReportSender sender) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var running = new List<Task>();
         var withReport = store
-            .HeldBack(stoppingToken)
+            .Blocked(stoppingToken)
             .Where(message => message.Request.ReportTo.Count > 0);
 
         try

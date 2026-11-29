@@ -23,7 +23,8 @@ Not affiliated with TellusTalk.
 - Serves what it caught to automated tests through a read API under `/api/`, which the package
   [`Stabilt.TellusTalk.Emulator.Client`](src/Stabilt.TellusTalk.Emulator.Client/README.md) reads as typed models.
 - Posts a delivery report, in the form TellusTalk posts one, to each URL in an SMS's `report_to`: delivered, or failed
-  for a number set to fail, blocked at once for a send it held back, and on request from the page or the read API.
+  for a number set to fail, blocked at once for a send it held back or a number it blocks, and on request from the page
+  or the read API.
 - Holds back an SMS that duplicates one the same user sent in the five minutes before, and blocks an SMS number that is
   not numeric, as TellusTalk does.
 - Refuses only what TellusTalk refuses and what it cannot record; everything TellusTalk's specification forbids but
@@ -268,8 +269,8 @@ An `sms:` number that, without its spaces and hyphens, is empty, is a `+` alone,
 optional leading `+` is blocked, as TellusTalk blocks it: the send is answered with the number in
 `invalid_recipients`, with the error `Missing Address`, `Not a Number` or `Number Not Numeric`, and the number's message
 is listed as `blocked`, with `blockedReason` `missingAddress`, `notANumber` or `numberNotNumeric`, and reaches no phone.
-It is no original for a duplicate and is never held back as one, never falls due, and gets no delivery report. The
-request's other recipients go out.
+It is no original for a duplicate and is never held back as one, never falls due, and is reported at once as blocked.
+The request's other recipients go out.
 
 An address without a prefix is never blocked this way, since it may be an e-mail address.
 
@@ -328,6 +329,12 @@ A held-back send is reported at once, without the delay and whatever `Emulator__
 `"log_status": "txtBLOCKED"`, `"log_status_code": 1`, `"report_time": null`,
 `"failed_reason": "txtFAILED_REASON: txtDUPLICATE_MESSAGE, Duplicate of message <id> sent within 5 minutes."` and
 `"failed_details": "Duplicate of message <id> sent within 5 minutes."`, where `<id>` is the message it duplicates.
+
+A message blocked for its number is reported at once too. Its report has `"log_status": "txtBLOCKED"`,
+`"log_status_code": 1`, `"to_address": null`, `"report_time": null`,
+`"failed_reason": "txtFAILED_REASON: txtNUMBER_NOT_NUMERIC, <address>"` and `"failed_details": "<address>"`, where
+`<address>` is the recipient as sent, such as `sms:+4670174068X`; a `+` alone has `txtNOT_A_NUMBER` and an empty number
+`txtMISSING_ADDRESS`.
 
 The request carries `Content-Type: application/json`, `Accept: */*`, a `webpages-request-id` and an
 `x-webpages-request-id` with the same value, and every header in the address's settings, such as

@@ -149,6 +149,11 @@ from PTS's range for fiction, and no account is named.
 - **2026-11-29:** a receiver that answers `201` → the admin's log showed the report Delivery Success (22); one that
   answers `202` → Delivery Failed (21), with `failed_reason` `HTTPError: Error Code: 202` and `reason: Accepted` on a
   second line.
+- **2026-11-29:** a send to `sms:+4670174068X` with a URL in `report_to` → a JSON report about 0.3 seconds after the
+  send, with `log_status` `txtBLOCKED`, `log_status_code` `1`, `failed_reason`
+  `txtFAILED_REASON: txtNUMBER_NOT_NUMERIC, sms:+4670174068X`, `failed_details` `sms:+4670174068X`, and `to_address` and
+  `report_time` `null`. The request had no `subject` or `echo`, and both were `null`. The other fields were those of
+  every report, and the admin's log showed the report's own row Delivery Success (22).
 - **2026-11-29:** a report to an https URL on a host under `.invalid` → Delivery Failed (21) a second after the report's
   row, with `failed_reason`
   `RequestError: OSError (type=ClientConnectorDNSError; ex=-2 Cannot connect to host <host>:443 ssl:default [Name or service not known]), url: `
@@ -386,7 +391,10 @@ is settled when someone observes the real thing.
   as K8 was seen to write a `+`, and escapes some others as `\u` sequences, among them an emoji and a space other than
   U+0020, such as U+00A0.
 - Whether a number K8 blocks counts for the duplicate rule, as an original or as a duplicate; the emulator does neither.
-- Whether a number K8 blocks gets a delivery report, and in what form; the emulator sends none (issue #31).
+- The report of a number K8 blocks as `txtNOT_A_NUMBER` or `txtMISSING_ADDRESS`, whether such a report carries `echo`
+  and `subject`, and what its `failed_details` holds for a number written with spaces; the emulator writes the form
+  observed for `txtNUMBER_NOT_NUMERIC` with K8's log code, carries `echo` and `subject` as every report does, and writes
+  the address as sent.
 - What a local number such as `0701740698` as `sms_originator_number` shows as the sender, and what `"Acme"` shows
   beside a named source `number`; the emulator shows the reply number for every `number` that is not `+` and digits.
   On 2026-11-24 the admin's log showed `0701740698` and `46701740698` as the sender as written.
@@ -395,6 +403,8 @@ is settled when someone observes the real thing.
   such as an e-mail with `html` and no `text`; the emulator does.
 - When a held-back send that was itself scheduled reports: at once, or when it would have fallen due; the emulator
   reports it at once, as blocked, and never releases it.
+- When a scheduled send to a number K8 blocks reports: at once, or when it would have fallen due; the emulator reports
+  it at once, as blocked.
 - Whether `sms_character_set`, `sms_format`, `sms_udh`, `sms_originator_source` or `sms_originator_number` are part of
   the key of a duplicate; none was varied alone, and the emulator does not compare them.
 - Whether a scheduled send is checked again when it falls due; the emulator checks a send only when it is received.
