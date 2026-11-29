@@ -138,6 +138,10 @@ from PTS's range for fiction, and no account is named.
   order, each as an element, `null` and `""` both an empty element written `<to_name />`, `echo`'s object
   `{"probe": "V31a"}` as `<echo><probe>V31a</probe></echo>`, and `report_time` written `2026-11-29T01:36:27.813+00:00Z`
   where the JSON report writes `…813Z`. The other headers were those of a JSON report.
+- **2026-11-29:** a report address whose settings name `content_type: application/x-www-form-urlencoded` → a `POST`
+  with `Content-Type: application/x-www-form-urlencoded`: the report's fields with their names in alphabetical order,
+  `null` and `""` both empty, a space as `+`, `echo` as Python's `json.dumps` of the object, `{"probe": "V31b"}` with a
+  space after the colon, and `report_time` as in the XML report.
 - **2026-11-24:** a report → a row of its own in the admin's log: article HTTP Sent, `to_address` the URL, subject
   "Delivery Report", the send's `job_uuid` and a `log_uuid` of its own.
 - **2026-11-24:** a receiver that answers `500`, or `401` → the report failed at once, and the admin's log showed
@@ -371,6 +375,10 @@ is settled when someone observes the real thing.
   suggest: an object as elements, a repeated key's last value at its first place, a key as written, and characters
   outside ASCII as references such as `&#229;`. Any other value goes in as Python's `str()`, since ElementTree takes
   text alone.
+- How K8 writes in a form report an `echo` that is not an object of strings, and characters outside ASCII; the
+  emulator writes what Python's `urlencode` and `json.dumps` would: an object or a list as `json.dumps` writes it, with
+  characters outside ASCII as `\uXXXX` escapes, any other value as Python's `str()`, and every character of the form
+  outside letters, digits and `_.-~` percent-escaped as UTF-8.
 - Whether K8 matches a report address's `content_type` regardless of case, and what it does with one it does not
   write, such as `text/xml`; the emulator matches regardless of case, and records any other as not sent.
 - Whether a receiver's status other than `200`, `201`, `202`, `204`, `401` and `500` fails a report, such as `203`; the

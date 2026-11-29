@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Stabilt.TellusTalk.Emulator.Messages;
@@ -98,6 +99,59 @@ public sealed class ReportFormatTests
         xml.Should().Contain("<to_address />");
         xml.Should().Contain("<report_time />");
         xml.Should().Contain("<failed_details>sms:+4670174068X</failed_details>");
+    }
+
+    [Fact]
+    public void A_form_report_has_the_fields_in_ordinal_order_as_Pythons_urlencode_writes_them()
+    {
+        var message = Message("""{"to":"sms:+46701740687","text":"Probe V31b: a report as a form.","echo":{"probe":"V31b"}}""");
+
+        var form = ReportForm.Write(DeliveryReport.For(message, ReportStatus.Failed, _time.GetUtcNow()));
+
+        form.Should().Be(
+            $"article_id=SMS_Sent&conversation_uuid={message.Id}&echo=%7B%22probe%22%3A+%22V31b%22%7D&failed_details=" +
+            "&failed_reason=txtFAILED_REASON%3A+txtOPERATOR_ROUTING_ERROR%2C+None&from_address=user_id%3Atester&from_name=" +
+            $"&html=Probe+V31b%3A+a+report+as+a+form.&job_uuid={message.JobId}&log_status=txtDELIVERY_FAILED" +
+            $"&log_status_code=21&log_uuid={message.Id}&quantity=1&report_time=2026-11-07T22%3A48%3A35.000%2B00%3A00Z" +
+            "&subject=&template_optional_line=--------------&text=Probe+V31b%3A+a+report+as+a+form." +
+            "&text_linebreaksbr=Probe+V31b%3A+a+report+as+a+form.&to_address=sms%3A%2B46701740687&to_name=&to_protocol=SMS");
+    }
+
+    [Fact]
+    public void A_form_report_escapes_every_character_but_letters_digits_and_four_marks()
+    {
+        var message = Message("""{"to":"sms:+46701740605","text":"a b+c/~_.-ö"}""");
+
+        var form = ReportForm.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+
+        form.Should().Contain("&text=a+b%2Bc%2F~_.-%C3%B6&");
+    }
+
+    [Fact]
+    public void A_form_report_writes_an_echo_object_as_Pythons_json_dumps()
+    {
+        const string backslash = "\\";
+        var message = Message("""{"to":"sms:+46701740605","text":"Hej","echo":{"a":1,"name":"Åsa","n":1.50,"ok":true,"list":[1,null],"q":"say \"hi\"\n","a":2}}""");
+
+        var form = ReportForm.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+
+        QueryHelpers.ParseQuery(form)["echo"].ToString().Should().Be(
+            $$"""{"a": 2, "name": "{{backslash}}u00c5sa", "n": 1.5, "ok": true, "list": [1, null], "q": "say \"hi\"\n"}""");
+    }
+
+    [Theory]
+    [InlineData("\"plain\"", "&echo=plain&")]
+    [InlineData("[1,\"x\"]", "&echo=%5B1%2C+%22x%22%5D&")]
+    [InlineData("false", "&echo=False&")]
+    [InlineData("{}", "&echo=%7B%7D&")]
+    [InlineData("null", "&echo=&")]
+    public void A_form_report_writes_an_echo_that_is_no_object_as_Python_does(string echo, string pair)
+    {
+        var message = Message($$"""{"to":"sms:+46701740605","text":"Hej","echo":{{echo}}}""");
+
+        var form = ReportForm.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+
+        form.Should().Contain(pair);
     }
 
     private Message Message(string json)

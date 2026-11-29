@@ -151,6 +151,25 @@ public sealed class ReportSenderTests
     }
 
     [Fact]
+    public async Task A_report_is_posted_as_a_form_when_the_address_asks_for_it()
+    {
+        await using var emulator = new EmulatorFactory();
+        var message = await Sent(emulator, JsonSerializer.Serialize(new
+        {
+            to = "sms:+46701740605",
+            text = "Hej",
+            report_to = """https:{"content_type":"application/x-www-form-urlencoded"}://example.se/reports""",
+        }));
+
+        await Sender(emulator)
+            .Send(message, ReportStatus.Delivered, TestContext.Current.CancellationToken);
+
+        var received = emulator.Reports.Received.Should().ContainSingle().Subject;
+        received.Headers["Content-Type"].Should().Be("application/x-www-form-urlencoded");
+        received.Body.Should().StartWith("article_id=SMS_Sent&");
+    }
+
+    [Fact]
     public async Task The_receivers_answer_is_recorded()
     {
         await using var emulator = new EmulatorFactory();

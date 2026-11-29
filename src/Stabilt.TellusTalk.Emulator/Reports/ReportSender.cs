@@ -25,6 +25,7 @@ internal sealed class ReportSender(IHttpClientFactory clients, TimeProvider time
         {
             [JsonMediaType] = (JsonMediaType, DeliveryReport.Json),
             ["application/xml"] = ("application/xml", ReportXml.Write),
+            ["application/x-www-form-urlencoded"] = ("application/x-www-form-urlencoded", ReportForm.Write),
         };
 
     public async Task<IReadOnlyList<ReportAttempt>> Send(
