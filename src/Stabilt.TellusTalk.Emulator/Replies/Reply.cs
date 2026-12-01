@@ -15,7 +15,7 @@ internal sealed record Reply(
 /// <summary>One reply the emulator tried to post to one address.</summary>
 /// <param name="Sent">Whether the reply reached the address's receiver, whatever it answered.</param>
 /// <param name="Outcome">The receiver's status, or why the reply was not sent.</param>
-/// <param name="FailedReason">The text TellusTalk's log gives a post it fails, where it has been seen; <c>null</c> otherwise.</param>
+/// <param name="FailedReason">The text a report's failure carries, applied to a post it fails, since TellusTalk's log for a failed reply post has not been seen; <c>null</c> otherwise.</param>
 /// <param name="Body">What was posted, also when the receiver failed; <c>null</c> when nothing was.</param>
 internal sealed record ReplyPost(
     DateTimeOffset At,

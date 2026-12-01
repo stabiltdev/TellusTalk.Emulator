@@ -22,11 +22,13 @@ message a reply belongs to.
 ## Decision Outcome
 
 **A reply is `POST /api/replies` with `from`, `to` and `text`, as the phone sends it, and joins the newest SMS that went
-out to `from` and showed `to` as its sender.** `ReplySender` finds the message, posts the reply through `AddressPoster`
-to each address in its `reply_to`, in the format and with the headers and settings the address names as a delivery
-report's, and records the reply and its posts on the message. A message without a `reply_to` URL, or with only an e-mail
-or SMS address, records one unsent post whose target is the user name, since K8 e-mails such a reply to the user's own
-address and the emulator sends no e-mail. A message's `report_to` gets no reply.
+out to `from` and showed `to` as its sender.** The emulator's own condition is that `to` is a number the pool handed
+out, so a request's own `sms_originator_number` holds no reply. `ReplySender` finds the message, posts the reply through
+`AddressPoster` to each address in its `reply_to`, in the format and with the headers and settings the address names as
+a delivery report's, and records the reply and its posts on the message. A message without a `reply_to` records one
+unsent post whose target is the user name, since K8 was seen to e-mail such a reply to the user's own address and the
+emulator sends no e-mail. A `reply_to` that is an e-mail or SMS address records one unsent post for each address, since
+the emulator sends neither; what K8 does with such an address was not observed. A message's `report_to` gets no reply.
 
 `POST /api/messages/{id}/replies` loses because a real reply may land on another message than the one a test names: the
 newest message to the number from that reply number takes it, and a route that names an id would let a test do what a

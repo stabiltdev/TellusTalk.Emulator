@@ -387,7 +387,8 @@ on the host is best given an `http://host.docker.internal:<port>/…` address.
 A reply is what the recipient's phone sends back to the number an SMS was shown from. `POST /api/replies` takes
 `{"from":"+46701740605","to":"+46701740698","text":"JA"}`: the recipient's number, the reply number it was sent to, and
 the text. The reply joins the newest SMS that went out to `from` and showed `to` as its sender, as TellusTalk joins it,
-and is answered `404` when none did.
+and is answered `404` when none did. The emulator also requires that `to` is a number its pool handed out, so a
+message whose `sms_originator_number` is a pool number of its own holds no reply.
 
 The reply is posted to each URL in that message's `reply_to`, as JSON in TellusTalk's order of fields: `html`,
 `subject`, `to_address`, `from_name`, `from_address`, `conversation_uuid`, `quantity`, `job_uuid`, `text`,
@@ -397,8 +398,10 @@ characters was not seen posted. The headers, the address's own headers and forma
 60-second limit and the certificate check are those of a [delivery report](#delivery-reports). A message's `report_to`
 gets no reply.
 
-A message without `reply_to`, or with one that is an e-mail or SMS address, is recorded as not sent: without a URL
-TellusTalk e-mails the reply to the user's own address, and the emulator sends no e-mail.
+A message without `reply_to` is recorded as one post, not sent, whose target is the user name: without a `reply_to`
+TellusTalk e-mails the reply to the user's own address, and the emulator sends no e-mail. A `reply_to` that is an e-mail
+or SMS address is recorded as not sent, one post for each address, since the emulator sends no e-mail or SMS; what
+TellusTalk does with such an address has not been observed.
 
 ```json
 {
@@ -426,7 +429,7 @@ TellusTalk e-mails the reply to the user's own address, and the emulator sends n
 | `DELETE /api/messages/{id}` | `204`, or `404` |
 | `DELETE /api/messages` | `204`; every message is removed, the held-back ones too |
 | `POST /api/messages/{id}/reports` with `{"status":"delivered"}` or `"failed"` | For an SMS, the attempts, as in a message's `reports`, once the report has been sent; `404` for an unknown message, `400` for a message on another channel or another status |
-| `POST /api/replies` with `{"from":"+46701740605","to":"+46701740698","text":"JA"}` | The reply, as in a message's `replies`, once it has been posted; `404` when no SMS to `from` shows `to` as its sender, `400` for a `from` or `to` that is not `+` and digits or an empty `text`; see [replies](#replies) |
+| `POST /api/replies` with `{"from":"+46701740605","to":"+46701740698","text":"JA"}` | The reply, as in a message's `replies`, once it has been posted; `404` when no SMS to `from` shows the pool's reply number `to` as its sender, `400` for a `from` or `to` that is not `+` and digits or an empty `text`; see [replies](#replies) |
 | `GET /api/events` | Server-sent events of type `change`, with `{"kind":"added"}`, `removed`, `cleared`, `due`, `reported` or `replied` |
 | `PUT /api/send-failures` with `[<failure>, …]` | The failures armed for any send, as `GET` reads them; see [failing sends](#failing-sends) |
 | `PUT /api/send-failures/{number}` with `[<failure>, …]` | The same, for sends to that number only |

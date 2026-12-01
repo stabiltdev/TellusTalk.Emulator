@@ -47,7 +47,7 @@ public sealed record CaughtMessage
 
     public IReadOnlyList<ReportAttempt> Reports { get; init; } = [];
 
-    public IReadOnlyList<Reply> Replies { get; init; } = [];
+    public IReadOnlyList<CaughtReply> Replies { get; init; } = [];
 
     /// <summary>The request's body as it arrived.</summary>
     public string Request { get; init; } = string.Empty;
@@ -122,7 +122,7 @@ public sealed record ReportAttempt
 }
 
 /// <summary>A reply a recipient sent to a message, and what the emulator did with it.</summary>
-public sealed record Reply
+public sealed record CaughtReply
 {
     public string Id { get; init; } = string.Empty;
 
@@ -153,7 +153,8 @@ public sealed record ReplyPost
     public string Outcome { get; init; } = string.Empty;
 
     /// <summary>
-    /// The text TellusTalk's log gives a post it fails, where it has been seen; <c>null</c> otherwise.
+    /// The text a report's failure carries, applied to a post it fails, since TellusTalk's log for a failed reply post
+    /// has not been seen; <c>null</c> otherwise.
     /// </summary>
     public string? FailedReason { get; init; }
 
