@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Stabilt.TellusTalk.Emulator.Messages;
@@ -28,12 +26,6 @@ internal sealed record ReplyBody(
     [property: JsonPropertyName("log_uuid")] string LogUuid,
     [property: JsonPropertyName("echo")] JsonElement? Echo)
 {
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-
     public static PostFields For(Message message, string replyId, string from, string text, DateTimeOffset receivedAt)
     {
         var characterSet = SmsPartsCalculator.Choose(text, null);
@@ -56,46 +48,10 @@ internal sealed record ReplyBody(
             echo.ValueKind == JsonValueKind.Undefined ? null : echo);
         var pythonTime = receivedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'+00:00Z'", CultureInfo.InvariantCulture);
 
-        var json = Ascii(JsonSerializer.Serialize(body, Options));
+        // Characters outside ASCII are escaped as json.dumps does by default, which K8's form report was seen to do; a reply
+        // holding them was not seen posted.
+        var json = PythonJson.DumpsCompact(JsonSerializer.SerializeToElement(body));
 
         return new PostFields(JsonElement.Parse(json), "received_time", pythonTime);
-    }
-
-    /// <summary>
-    /// K8's JSON is Python's <c>json.dumps</c>, which writes each character outside ASCII as a lower-case <c>\u</c>
-    /// escape, one for each UTF-16 unit. The serializer's own escapes are written in upper case, so they are rewritten
-    /// too.
-    /// </summary>
-    private static string Ascii(string json)
-    {
-        var ascii = new StringBuilder(json.Length);
-        for (var index = 0; index < json.Length; index++)
-        {
-            var c = json[index];
-            if (c == '\\')
-            {
-                if (json[index + 1] == 'u')
-                {
-                    var unit = int.Parse(json.AsSpan(index + 2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
-                    ascii.Append(CultureInfo.InvariantCulture, $"\\u{unit:x4}");
-                    index += 5;
-                }
-                else
-                {
-                    ascii.Append(json, index, 2);
-                    index++;
-                }
-            }
-            else if (char.IsAscii(c))
-            {
-                ascii.Append(c);
-            }
-            else
-            {
-                ascii.Append(CultureInfo.InvariantCulture, $"\\u{(int)c:x4}");
-            }
-        }
-
-        return ascii.ToString();
     }
 }

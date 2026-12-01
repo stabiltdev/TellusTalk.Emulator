@@ -162,6 +162,17 @@ public sealed class ReplySenderTests
     }
 
     [Fact]
+    public async Task A_message_shown_with_a_number_the_request_names_cannot_be_replied_to()
+    {
+        await using var emulator = new EmulatorFactory();
+        await Sent(emulator, """{"to":"sms:+46701740605","text":"Svara JA","sms_originator_source":"number","sms_originator_number":"+46701740698"}""");
+
+        var reply = await Reply(emulator, "JA");
+
+        reply.Should().BeNull();
+    }
+
+    [Fact]
     public async Task No_message_to_join_gives_no_reply()
     {
         await using var emulator = new EmulatorFactory();

@@ -53,6 +53,16 @@ public sealed class ReplyBodyTests
     }
 
     [Fact]
+    public void An_emoji_a_quote_and_a_line_break_are_escaped_as_json_dumps_escapes_them()
+    {
+        var message = Message("""{"to":"sms:+46701740605","text":"Svara JA"}""");
+
+        var fields = ReplyBody.For(message, "r1", "+46701740605", "Ja \"tack\"\n\U0001F600", ReceivedAt);
+
+        fields.Fields.GetRawText().Should().Contain("\"text\":\"Ja \\\"tack\\\"\\n\\ud83d\\ude00\"");
+    }
+
+    [Fact]
     public void Received_time_is_written_in_Pythons_form_for_XML_and_a_form()
     {
         var message = Message("""{"to":"sms:+46701740605","text":"Svara JA"}""");

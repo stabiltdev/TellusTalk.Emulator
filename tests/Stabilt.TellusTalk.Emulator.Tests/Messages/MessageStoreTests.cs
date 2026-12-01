@@ -244,9 +244,10 @@ public sealed class MessageStoreTests
 
         store.Remove(removed.Id);
         store.AddReply(Reply(removed.Id, _time.GetUtcNow()));
+        store.Replies(removed.Id).Should().BeEmpty();
+        store.Replies(cleared.Id).Should().NotBeEmpty();
         store.Clear();
 
-        store.Replies(removed.Id).Should().BeEmpty();
         store.Replies(cleared.Id).Should().BeEmpty();
     }
 

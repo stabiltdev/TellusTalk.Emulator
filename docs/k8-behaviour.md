@@ -530,3 +530,5 @@ is settled when someone observes the real thing.
 - What K8 does with a reply that has no message to join, and with one to a conversation whose newest message was shown
   with a name; the emulator catches no reply for either.
 - Whether K8 retries a reply that its receiver fails; the emulator posts it once.
+- How a reply's JSON writes characters outside ASCII; the emulator escapes them as Python's `json.dumps` does by
+  default.
