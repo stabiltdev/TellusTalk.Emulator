@@ -10,6 +10,8 @@ public sealed class TellusTalkEmulatorClient : IDisposable
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
 
+    private sealed record ErrorBody(string? Message);
+
     /// <summary>Reads through <paramref name="httpClient"/>, whose base address is the emulator's, and never disposes it.</summary>
     public TellusTalkEmulatorClient(HttpClient httpClient)
     {
@@ -69,6 +71,46 @@ public sealed class TellusTalkEmulatorClient : IDisposable
         response.EnsureSuccessStatusCode();
 
         return await response.Content.ReadFromJsonAsync<CaughtMessage>(ClientJson.Options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sends <paramref name="text"/> as the message's recipient replying to the number its sender shows, which the
+    /// emulator posts to the message's reply addresses.
+    /// </summary>
+    /// <exception cref="ArgumentException">The message has no sender, since it is not an SMS, or the text is empty.</exception>
+    public Task<CaughtReply> ReplyAsync(CaughtMessage message, string text, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        if (message.Sender is null)
+        {
+            throw new ArgumentException("Only an SMS has a sender whose number a reply can go to.", nameof(message));
+        }
+
+        return ReplyAsync(message.To, message.Sender.Shown, text, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sends <paramref name="text"/> as the phone at <paramref name="from"/> replying to the reply number
+    /// <paramref name="to"/>; the emulator joins it to the newest SMS that went out to <paramref name="from"/> showing
+    /// <paramref name="to"/>.
+    /// </summary>
+    /// <exception cref="HttpRequestException">The emulator refused the reply or found no message for it; the message is its reason.</exception>
+    public async Task<CaughtReply> ReplyAsync(string from, string to, string text, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(from);
+        ArgumentException.ThrowIfNullOrEmpty(to);
+        ArgumentException.ThrowIfNullOrEmpty(text);
+
+        using var response = await _http.PostAsJsonAsync(new Uri("api/replies", UriKind.Relative), new { from, to, text }, ClientJson.Options, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = await response.Content.ReadFromJsonAsync<ErrorBody>(ClientJson.Options, cancellationToken);
+
+            throw new HttpRequestException(error?.Message ?? $"The emulator answered {(int)response.StatusCode}.", null, response.StatusCode);
+        }
+
+        return (await response.Content.ReadFromJsonAsync<CaughtReply>(ClientJson.Options, cancellationToken))!;
     }
 
     public void Dispose()

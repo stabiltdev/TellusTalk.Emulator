@@ -37,4 +37,48 @@ public sealed class TellusTalkEmulatorClientTests
         var read = () => client.GetMessageAsync("any", TestContext.Current.CancellationToken);
         return read.Should().ThrowAsync<ObjectDisposedException>();
     }
+
+    [Fact]
+    public async Task A_reply_to_a_caught_message_comes_from_its_recipient_to_its_reply_number()
+    {
+        await using var emulator = new EmulatorFactory();
+        using var client = new TellusTalkEmulatorClient(emulator.CreateClient());
+        using var sent = await emulator.Send("""{"to":"sms:+46701740605","text":"Svara JA","reply_to":"https://example.se/replies"}""");
+        var message = (await client.GetMessagesAsync(cancellationToken: TestContext.Current.CancellationToken)).Single();
+
+        var reply = await client.ReplyAsync(message, "JA", TestContext.Current.CancellationToken);
+
+        reply.MessageId.Should().Be(message.Id);
+        reply.From.Should().Be("+46701740605");
+        reply.Posts.Should().ContainSingle().Which.Sent.Should().BeTrue();
+        var read = await client.GetMessageAsync(message.Id, TestContext.Current.CancellationToken);
+        read!.Replies.Should().ContainSingle().Which.Should().BeEquivalentTo(reply);
+    }
+
+    [Fact]
+    public async Task A_reply_that_joins_no_message_throws_with_the_emulators_reason()
+    {
+        await using var emulator = new EmulatorFactory();
+        using var client = new TellusTalkEmulatorClient(emulator.CreateClient());
+
+        var reply = () => client.ReplyAsync("+46701740605", "+46701740698", "JA", TestContext.Current.CancellationToken);
+
+        (await reply.Should().ThrowAsync<HttpRequestException>())
+            .Which.Should().Match<HttpRequestException>(exception =>
+                exception.StatusCode == HttpStatusCode.NotFound
+                && exception.Message == "No SMS that went out to +46701740605 shows the reply number +46701740698; a reply joins the newest one that does.");
+    }
+
+    [Fact]
+    public async Task A_message_on_another_channel_cannot_be_replied_to()
+    {
+        await using var emulator = new EmulatorFactory();
+        using var client = new TellusTalkEmulatorClient(emulator.CreateClient());
+        using var sent = await emulator.Send("""{"to":"email:test.user@example.se","subject":"Your order","text":"Shipped"}""");
+        var message = (await client.GetMessagesAsync(cancellationToken: TestContext.Current.CancellationToken)).Single();
+
+        var reply = () => client.ReplyAsync(message, "JA", TestContext.Current.CancellationToken);
+
+        await reply.Should().ThrowAsync<ArgumentException>();
+    }
 }

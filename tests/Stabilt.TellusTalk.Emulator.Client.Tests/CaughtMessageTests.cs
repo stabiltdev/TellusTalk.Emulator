@@ -50,6 +50,7 @@ public sealed class CaughtMessageTests
             .Should().BeEquivalentTo(["to-spaces-removed", "unknown-field"]);
         message.Warnings.Should().ContainSingle(warning => warning.Code == "unknown-field").Which.Field.Should().Be("note");
         message.Reports.Should().ContainSingle().Which.Should().BeEquivalentTo(new { At = at, Status = ReportStatus.Delivered, Target = "https://example.se/reports", Sent = true, Outcome = "200 OK", FailedReason = (string?)null });
+        message.Replies.Should().BeEmpty();
         message.Request.Should().Be(Detailed);
     }
 
@@ -241,11 +242,13 @@ public sealed class CaughtMessageTests
         using var http = emulator.CreateClient();
         var id = await Send(emulator, EveryPart);
         await Report(http, id, "delivered");
+        using var client = new TellusTalkEmulatorClient(http);
+        await client.ReplyAsync("+46701740605", "+46701740698", "JA", TestContext.Current.CancellationToken);
         var strict = new JsonSerializerOptions(ClientJson.Options) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
 
         var message = await http.GetFromJsonAsync<CaughtMessage>(new Uri($"api/messages/{id}", UriKind.Relative), strict, TestContext.Current.CancellationToken);
 
-        message.Should().NotBeNull();
+        message!.Replies.Should().ContainSingle();
     }
 
     [Fact]
