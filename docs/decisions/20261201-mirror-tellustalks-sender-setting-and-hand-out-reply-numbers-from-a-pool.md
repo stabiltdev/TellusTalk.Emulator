@@ -11,7 +11,7 @@ supersedes: [ADR 20261114-mirror-tellustalks-sender-setting-and-reply-number](20
 
 [ADR 20261114-mirror-tellustalks-sender-setting-and-reply-number](20261114-mirror-tellustalks-sender-setting-and-reply-number.md)
 gave the account one reply number. On 2026-11-29 K8 was seen to hand out reply numbers from a pool: each user got one
-per recipient, kept across messages, apparently the first no other user held for that recipient
+per recipient, kept across messages, apparently the lowest no other user held for that recipient
 ([k8-behaviour.md](../k8-behaviour.md)). With one number, two users sending to one recipient show the same number, so a
 reply cannot tell their messages apart. K8 keeps a pair's number; the emulator has to decide where it remembers it.
 
@@ -53,5 +53,5 @@ the chosen one, with more state to keep in step with removal and the retention l
   the same numbers in any order; existing configurations keep working.
 - **Bad:** a pair may get another number once its messages are deleted or dropped by the retention limit, where K8
   keeps it; sharing the first number when every number is held, and a message shown with a name holding none, are the
-  emulator's own choices; three settings, two of them aliases, to keep until the aliases are removed.
+  emulator's own choices; two settings, `SmsSender` and `ReplyNumbers`, and two aliases, `ReplyNumber` and `AccountSender`, to keep until the aliases are removed.
 - **Follow-up:** short code as the user's Sender, and per-user settings, wait for observation and a later step.

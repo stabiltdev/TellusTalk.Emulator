@@ -32,13 +32,19 @@ the emulator sends neither; what K8 does with such an address was not observed. 
 
 `POST /api/messages/{id}/replies` loses because a real reply may land on another message than the one a test names: the
 newest message to the number from that reply number takes it, and a route that names an id would let a test do what a
-phone cannot. The page is where a person writes a reply, in the phone it already shows, and calls the same endpoint.
+phone cannot. The page is where a person writes a reply, in the phone it already shows. Without its script the phone's field posts a
+form to `/replies`; with it the script posts to `/api/replies`. Both send through `ReplySender`.
+
+The client package of [ADR 20261115-ship-a-package-that-reads-what-the-emulator-caught](20261115-ship-a-package-that-reads-what-the-emulator-caught.md)
+lists, reads and clears what the emulator caught; `ReplyAsync` is the first call that acts, as that record anticipated.
 
 ## Consequences
 
 - **Good:** a test replies as the recipient does, and meets the joining K8 applies; the read API lists each reply and
   what became of every post.
-- **Bad:** a reply's body is inferred in part: the escaping of characters outside ASCII follows K8's form reports, since
-  a reply holding them was not seen posted.
+- **Bad:** a reply's post is inferred in part, not observed: the escaping of characters outside ASCII follows K8's JSON
+  delivery report of 2026-11-24, which wrote `ł` as an escape; the XML and form formats, the address's headers, the
+  failure rules and failed reasons, `quantity` for several parts, `html` with line breaks and `echo: null` follow the
+  delivery report's. Only a reply posted as JSON with ASCII text was seen.
 - **Follow-up:** the e-mail K8 sends for a message without `reply_to`, and replies on other channels, wait for
   observation.

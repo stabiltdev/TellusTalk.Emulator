@@ -14,8 +14,8 @@ internal static class PythonJson
     public static string Dumps(JsonElement value) => Dumps(value, ", ", ": ");
 
     /// <summary>
-    /// <c>json.dumps</c> with <c>separators=(",", ":")</c>: no space after a comma or a colon, as a body K8 posts as JSON
-    /// is written.
+    /// <c>json.dumps</c> with <c>separators=(",", ":")</c>: no space after a comma or a colon, which is how the emulator
+    /// writes a reply's body.
     /// </summary>
     public static string DumpsCompact(JsonElement value) => Dumps(value, ",", ":");
 
