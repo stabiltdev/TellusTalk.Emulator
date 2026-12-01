@@ -1,8 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Stabilt.TellusTalk.Emulator.Http;
 using Stabilt.TellusTalk.Emulator.Messages;
+using Stabilt.TellusTalk.Emulator.Requests;
 
 namespace Stabilt.TellusTalk.Emulator.Replies;
 
@@ -25,12 +25,12 @@ internal sealed class SendReplyEndpoint : IEndpoint
         [FromServices] IHostApplicationLifetime lifetime,
         ReplyOrder order)
     {
-        if (!IsNumber(order.From))
+        if (order.From is not { } from || !PhoneNumbers.IsPlusDigits(from))
         {
             return TypedResults.BadRequest(new ApiError("from must be + followed by digits: the number the reply comes from."));
         }
 
-        if (!IsNumber(order.To))
+        if (order.To is not { } to || !PhoneNumbers.IsPlusDigits(to))
         {
             return TypedResults.BadRequest(new ApiError("to must be + followed by digits: the reply number it is sent to."));
         }
@@ -40,16 +40,13 @@ internal sealed class SendReplyEndpoint : IEndpoint
             return TypedResults.BadRequest(new ApiError("text must not be empty."));
         }
 
-        var reply = await sender.Send(order.From, order.To, order.Text, lifetime.ApplicationStopping);
+        var reply = await sender.Send(from, to, order.Text, lifetime.ApplicationStopping);
 
         return reply is null
             ? TypedResults.NotFound(new ApiError(
-                $"No SMS that went out to {order.From} shows the reply number {order.To}; a reply joins the newest one that does."))
+                $"No SMS that went out to {from} shows the reply number {to}; a reply joins the newest one that does."))
             : TypedResults.Ok(ReplyResponse.Of(reply));
     }
-
-    private static bool IsNumber([NotNullWhen(true)] string? value) =>
-        value is { Length: > 1 } && value[0] == '+' && value.Skip(1).All(char.IsAsciiDigit);
 
     private sealed record ReplyOrder(string? From, string? To, string? Text);
 }

@@ -178,11 +178,15 @@
 
     /// <summary>
     /// The field is on the message a reply to its number would join, which is the newest that went out to its recipient
-    /// from that number; an older one links there instead. Any other SMS keeps the inert bar.
+    /// from that number; an older one links there instead. Any other SMS keeps the inert bar, as does one between
+    /// addresses that are not <c>+</c> and digits, which the read API refuses to reply between.
     /// </summary>
     private RenderFragment? ReplyBar(Message message, SmsContent sms)
     {
-        if (!sms.Sender.IsReplyNumber || message.StateAt(Time.GetUtcNow()) != MessageState.Sent)
+        if (!sms.Sender.IsReplyNumber
+            || !PhoneNumbers.IsPlusDigits(message.To.Address)
+            || !PhoneNumbers.IsPlusDigits(sms.Sender.Display)
+            || message.StateAt(Time.GetUtcNow()) != MessageState.Sent)
         {
             return null;
         }

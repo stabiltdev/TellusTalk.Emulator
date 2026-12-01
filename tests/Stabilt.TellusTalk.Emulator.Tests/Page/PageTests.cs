@@ -465,6 +465,19 @@ public sealed class PageTests
         page.QuerySelector("#detail .tt-phone .reply")!.TextContent.Should().Be("Text message");
     }
 
+    [Fact]
+    public async Task An_SMS_to_a_recipient_kept_as_written_keeps_the_phones_inert_bar()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, """{"to":"sms:0046701740605","text":"Svara JA"}""");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        page.QuerySelector("#detail .tt-phone").Should().NotBeNull();
+        page.QuerySelector("#reply-bar").Should().BeNull();
+        page.QuerySelector("#detail .tt-phone .reply")!.TextContent.Should().Be("Text message");
+    }
+
     [Theory]
     [InlineData("scheduled")]
     [InlineData("blocked")]

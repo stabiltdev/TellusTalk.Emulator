@@ -2,12 +2,14 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Stabilt.TellusTalk.Emulator.Http;
 using Stabilt.TellusTalk.Emulator.Replies;
+using Stabilt.TellusTalk.Emulator.Requests;
 
 namespace Stabilt.TellusTalk.Emulator.Page;
 
 internal sealed class SendReplyFromPageEndpoint : IEndpoint
 {
-    // The read API takes the same reply as JSON without a token, so a token on the form would guard nothing.
+    // A forged reply only reaches the reply_to the app under test named itself, on a local tool, so a token would
+    // guard nothing worth the friction.
     public RouteHandlerBuilder Map(IEndpointRouteBuilder builder) =>
         builder
             .MapPost("/replies", Handle)
@@ -26,7 +28,11 @@ internal sealed class SendReplyFromPageEndpoint : IEndpoint
         [FromForm] string? to,
         [FromForm] string? text)
     {
-        var reply = string.IsNullOrEmpty(from) || string.IsNullOrEmpty(to) || string.IsNullOrEmpty(text)
+        var reply = from is null
+            || to is null
+            || string.IsNullOrEmpty(text)
+            || !PhoneNumbers.IsPlusDigits(from)
+            || !PhoneNumbers.IsPlusDigits(to)
             ? null
             : await sender.Send(from, to, text, lifetime.ApplicationStopping);
 
