@@ -11,10 +11,18 @@ namespace Stabilt.TellusTalk.Emulator.Reports;
 /// </summary>
 internal static class PythonJson
 {
-    public static string Dumps(JsonElement value) => value.ValueKind switch
+    public static string Dumps(JsonElement value) => Dumps(value, ", ", ": ");
+
+    /// <summary>
+    /// <c>json.dumps</c> with <c>separators=(",", ":")</c>: no space after a comma or a colon, which is how the emulator
+    /// writes a reply's body.
+    /// </summary>
+    public static string DumpsCompact(JsonElement value) => Dumps(value, ",", ":");
+
+    private static string Dumps(JsonElement value, string itemSeparator, string keySeparator) => value.ValueKind switch
     {
-        JsonValueKind.Object => Object(value),
-        JsonValueKind.Array => Array(value),
+        JsonValueKind.Object => Object(value, itemSeparator, keySeparator),
+        JsonValueKind.Array => Array(value, itemSeparator, keySeparator),
         JsonValueKind.String => Quoted(value.GetString()!),
         JsonValueKind.Number => Number(value.GetRawText()),
         JsonValueKind.True => "true",
@@ -22,22 +30,22 @@ internal static class PythonJson
         _ => "null",
     };
 
-    private static string Object(JsonElement value)
+    private static string Object(JsonElement value, string itemSeparator, string keySeparator)
     {
         var entries = PythonText
             .Entries(value)
-            .Select(entry => $"{Quoted(entry.Key)}: {Dumps(entry.Value)}");
+            .Select(entry => Quoted(entry.Key) + keySeparator + Dumps(entry.Value, itemSeparator, keySeparator));
 
-        return "{" + string.Join(", ", entries) + "}";
+        return "{" + string.Join(itemSeparator, entries) + "}";
     }
 
-    private static string Array(JsonElement value)
+    private static string Array(JsonElement value, string itemSeparator, string keySeparator)
     {
         var items = value
             .EnumerateArray()
-            .Select(Dumps);
+            .Select(item => Dumps(item, itemSeparator, keySeparator));
 
-        return "[" + string.Join(", ", items) + "]";
+        return "[" + string.Join(itemSeparator, items) + "]";
     }
 
     /// <summary>Python's <c>json</c> reads a number too large for a double as infinity, which <c>json.dumps</c> writes as <c>Infinity</c>.</summary>

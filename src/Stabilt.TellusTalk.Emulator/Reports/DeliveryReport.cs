@@ -97,10 +97,10 @@ internal sealed record DeliveryReport(
     /// a <c>Z</c> after it, where its JSON report writes the <c>Z</c> alone.
     /// </summary>
     [JsonIgnore]
-    public string? PythonReportTime { get; init; }
+    private string? PythonReportTime { get; init; }
 
-    /// <summary>The JSON report as an element, for the other formats to write its fields in its order.</summary>
-    public static JsonElement Fields(DeliveryReport report) => JsonSerializer.SerializeToElement(report, Options);
+    /// <summary>The report's fields in their order, for each format to write.</summary>
+    public PostFields Post() => new(JsonSerializer.SerializeToElement(this, Options), "report_time", PythonReportTime);
 
     /// <summary>K8's log code for a number it blocks, which its report names in <c>failed_reason</c>.</summary>
     private static string? NumberFault(BlockedReason? reason) => reason switch
@@ -110,6 +110,4 @@ internal sealed record DeliveryReport(
         BlockedReason.MissingAddress => "txtMISSING_ADDRESS",
         _ => null,
     };
-
-    public static string Json(DeliveryReport report) => JsonSerializer.Serialize(report, Options);
 }

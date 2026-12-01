@@ -14,7 +14,7 @@ ASP.NET Core minimal APIs, Razor components rendered on the server, one containe
 ## Never
 
 - **Send an SMS onward.** Nothing the emulator catches reaches a phone, a mailbox or TellusTalk. Its only outgoing calls
-  are delivery reports to the http(s) URLs a request names.
+  are delivery reports and replies to the http(s) URLs a request names.
 - **Be stricter or more lenient than TellusTalk.** Refuse only what TellusTalk was seen to refuse and what the emulator
   cannot record; what the specification forbids becomes a warning.
 - **Present a reading of the specification as observed fact.** What rests on the document is listed in
@@ -34,11 +34,12 @@ ASP.NET Core minimal APIs, Razor components rendered on the server, one containe
 | `src/Stabilt.TellusTalk.Emulator/Sending/HttpResults` | Every answer to a send as a type of its own: `Refusals` and the `TextResult` kinds it makes, and `SendAccepted` |
 | `src/Stabilt.TellusTalk.Emulator/Sending/Reading` | Reading a send request: the reader; `BodyValidation`, K8's errors for a body it does not read as a send; `SendRequestRules`, with the fields' shapes, K8's refusals and server errors in K8's order, and the specification's warnings; and Python's rendering of a value in K8's texts |
 | `src/Stabilt.TellusTalk.Emulator/Requests` | A caught send's request: the typed body, its recipients and their channels, report addresses, numbers, scheduled times and the warnings |
-| `src/Stabilt.TellusTalk.Emulator/Senders` | The sender as the recipient's phone shows it, and the user's Sender setting and reply number |
+| `src/Stabilt.TellusTalk.Emulator/Senders` | The sender as the recipient's phone shows it, and the user's Sender setting and the pool of reply numbers |
 | `src/Stabilt.TellusTalk.Emulator/Parts` | GSM 03.38 and UCS-2 part counting |
-| `src/Stabilt.TellusTalk.Emulator/Messages` | The in-memory store with its duplicate rule and the queue of what it blocks, scheduled release, and the read API's message endpoints |
-| `src/Stabilt.TellusTalk.Emulator/Reports` | Delivery reports: their form, sending them, sending them automatically or on request, and the blocked report of a held-back send or a blocked number, `BlockedReports` |
-| `src/Stabilt.TellusTalk.Emulator/Page` | The page's Razor components and endpoint; `wwwroot` holds its CSS, script and fonts |
+| `src/Stabilt.TellusTalk.Emulator/Messages` | The in-memory store with its duplicate rule, the reply number each user and recipient keep, and the queue of what it blocks, scheduled release, and the read API's message endpoints |
+| `src/Stabilt.TellusTalk.Emulator/Replies` | Replies to an SMS: the message one joins, K8's reply body, posting it, and `POST /api/replies` |
+| `src/Stabilt.TellusTalk.Emulator/Reports` | Delivery reports: `AddressPoster`, which reports and replies post through, their form, sending them, sending them automatically or on request, and the blocked report of a held-back send or a blocked number, `BlockedReports` |
+| `src/Stabilt.TellusTalk.Emulator/Page` | The page's Razor components and endpoints; `wwwroot` holds its CSS, script and fonts |
 | `src/Stabilt.TellusTalk.Emulator/Http` | `IEndpoint`, `MapEndpoints` and the read API's error body |
 | `src/Stabilt.TellusTalk.Emulator/Ids` | `Guid.CreateVersion1` |
 | `src/Stabilt.TellusTalk.Emulator.Aspire` | The Aspire package: `AddTellusTalkEmulator`, its settings and `WithReference`, in Aspire's own namespaces |

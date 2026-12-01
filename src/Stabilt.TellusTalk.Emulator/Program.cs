@@ -6,6 +6,7 @@ using Stabilt.TellusTalk.Emulator;
 using Stabilt.TellusTalk.Emulator.Authentication;
 using Stabilt.TellusTalk.Emulator.Http;
 using Stabilt.TellusTalk.Emulator.Messages;
+using Stabilt.TellusTalk.Emulator.Replies;
 using Stabilt.TellusTalk.Emulator.Reports;
 using Stabilt.TellusTalk.Emulator.Sending;
 
@@ -32,6 +33,7 @@ builder.Services
     .AddHostedService<ScheduledRelease>();
 
 builder.Services.AddReports();
+builder.Services.AddSingleton<ReplySender>();
 
 builder.Services.AddSingleton<SendFailures>();
 

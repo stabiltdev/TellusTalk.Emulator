@@ -14,10 +14,22 @@ internal sealed class EmulatorOptions
     /// </summary>
     public string? SmsSender { get; set; }
 
-    /// <summary>The number TellusTalk assigns the account for replies, shown by <c>replysms</c>. Without it the number is <c>+46701740698</c>.</summary>
+    /// <summary>
+    /// The numbers TellusTalk hands out for replies, separated by commas and tried in the order written: each user is
+    /// shown one per recipient. When neither it nor an obsolete setting names one, the pool is <c>+46701740698</c>
+    /// alone.
+    /// </summary>
+    public string? ReplyNumbers { get; set; }
+
+    /// <summary>
+    /// Obsolete: use <see cref="ReplyNumbers"/>. Honoured as a pool of one when <see cref="ReplyNumbers"/> is not set.
+    /// </summary>
     public string? ReplyNumber { get; set; }
 
-    /// <summary>Obsolete: use <see cref="SmsSender"/> and <see cref="ReplyNumber"/>. Honoured only when <see cref="SmsSender"/> is not set.</summary>
+    /// <summary>
+    /// Obsolete: use <see cref="SmsSender"/> and <see cref="ReplyNumbers"/>. Honoured only when <see cref="SmsSender"/>
+    /// is not set.
+    /// </summary>
     public string? AccountSender { get; set; }
 
     /// <summary>

@@ -47,6 +47,8 @@ public sealed record CaughtMessage
 
     public IReadOnlyList<ReportAttempt> Reports { get; init; } = [];
 
+    public IReadOnlyList<CaughtReply> Replies { get; init; } = [];
+
     /// <summary>The request's body as it arrived.</summary>
     public string Request { get; init; } = string.Empty;
 }
@@ -117,4 +119,45 @@ public sealed record ReportAttempt
     /// otherwise.
     /// </summary>
     public string? FailedReason { get; init; }
+}
+
+/// <summary>A reply a recipient sent to a message, and what the emulator did with it.</summary>
+public sealed record CaughtReply
+{
+    public string Id { get; init; } = string.Empty;
+
+    /// <summary>The message the reply joined.</summary>
+    public string MessageId { get; init; } = string.Empty;
+
+    public DateTimeOffset ReceivedAt { get; init; }
+
+    /// <summary>The recipient's number, as the phone sent the reply from it.</summary>
+    public string From { get; init; } = string.Empty;
+
+    public string Text { get; init; } = string.Empty;
+
+    /// <summary>One for each address the reply was posted to, or not posted to.</summary>
+    public IReadOnlyList<ReplyPost> Posts { get; init; } = [];
+}
+
+public sealed record ReplyPost
+{
+    public DateTimeOffset At { get; init; }
+
+    public string Target { get; init; } = string.Empty;
+
+    /// <summary>Whether the reply reached the address's receiver, whatever it answered.</summary>
+    public bool Sent { get; init; }
+
+    /// <summary>The receiver's status, or why the reply was not sent.</summary>
+    public string Outcome { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The text a report's failure carries, applied to a post it fails, since TellusTalk's log for a failed reply post
+    /// has not been seen; <c>null</c> otherwise.
+    /// </summary>
+    public string? FailedReason { get; init; }
+
+    /// <summary>What was posted, also when the receiver failed; <c>null</c> when nothing was.</summary>
+    public string? Body { get; init; }
 }

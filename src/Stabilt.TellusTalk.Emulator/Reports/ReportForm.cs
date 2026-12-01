@@ -10,14 +10,13 @@ namespace Stabilt.TellusTalk.Emulator.Reports;
 /// </summary>
 internal static class ReportForm
 {
-    public static string Write(DeliveryReport report)
+    public static string Write(PostFields fields)
     {
-        var pairs = DeliveryReport
-            .Fields(report)
+        var pairs = fields.Fields
             .EnumerateObject()
             .Select(field => (
                 field.Name,
-                Value: field.NameEquals("report_time") ? report.PythonReportTime : Text(field.Value)))
+                Value: field.NameEquals(fields.TimeField) ? fields.PythonTime : Text(field.Value)))
             .OrderBy(pair => pair.Name, StringComparer.Ordinal)
             .Select(pair => $"{QuotePlus(pair.Name)}={QuotePlus(pair.Value ?? string.Empty)}");
 

@@ -27,7 +27,7 @@ code: `src/Stabilt.TellusTalk.Emulator/Http/`, `tests/Stabilt.TellusTalk.Emulato
 - An endpoint is an `internal sealed class` named with an `Endpoint` suffix that implements `IEndpoint`. Its `Map` only
   wires the route, and any filters, to a `private static Handle`; `MapEndpoints` finds every one at startup, so
   `Program.cs` lists none. `EndpointConventionTests` fails on an endpoint that is not sealed or lacks the suffix.
-- One file per endpoint, in the folder of the resource it serves: `Messages/`, `Reports/`, `Sending/`, `Page/`. What only
+- One file per endpoint, in the folder of the resource it serves: `Messages/`, `Replies/`, `Reports/`, `Sending/`, `Page/`. What only
   one endpoint uses, such as a small request or response record, stays in its file.
 - The read API lives under `api/`, without a version: the image's version is the API's. TellusTalk's own paths,
   `send/v1` alone for now, keep TellusTalk's names, versions, status codes and headers.
@@ -45,7 +45,8 @@ code: `src/Stabilt.TellusTalk.Emulator/Http/`, `tests/Stabilt.TellusTalk.Emulato
 code: `src/Stabilt.TellusTalk.Emulator/Messages/MessageResponse.cs`, `tests/Stabilt.TellusTalk.Emulator.Tests/Api/ReadApiTests.cs`
 
 - An answer is a `…Response` record built by a `static From(...)` from the domain object; its parts are records of their
-  own in the same file, each with its own `From`.
+  own in the same file, each with its own `From`. A response with a field named `From` calls its factory `Of`, as
+  `ReplyResponse` does.
 - An enum goes out as itself and is written as its name in camelCase by the one `JsonStringEnumConverter` in
   `Program.cs`: `MessageState.Scheduled` is `"scheduled"`.
 - The read API's JSON is a contract that tests in other repositories depend on, and `ReadApiTests` pins every value. A

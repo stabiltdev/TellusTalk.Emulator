@@ -12,9 +12,10 @@ internal static class ReportsConfiguration
         // K8 puts no trace context of its own on a report, while the handler would write the current activity's, such
         // as that of the read API request a report on request is sent within.
         services
-            .AddHttpClient(ReportSender.ClientName, client => client.Timeout = ReceiverTimeout)
+            .AddHttpClient(AddressPoster.ClientName, client => client.Timeout = ReceiverTimeout)
             .UseSocketsHttpHandler((handler, _) => handler.ActivityHeadersPropagator = null);
         services
+            .AddSingleton<AddressPoster>()
             .AddSingleton<ReportSender>()
             .AddHostedService<BlockedReports>()
             .AddHostedService<AutomaticReports>();

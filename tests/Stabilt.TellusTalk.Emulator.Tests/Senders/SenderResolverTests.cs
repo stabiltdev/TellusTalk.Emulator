@@ -6,7 +6,7 @@ namespace Stabilt.TellusTalk.Emulator.Tests.Senders;
 
 public sealed class SenderResolverTests
 {
-    private const string ReplyNumber = SenderSettings.DefaultReplyNumber;
+    private const string ReplyNumber = ReplyNumberPool.DefaultNumber;
 
     private static readonly SendRequest Plain = new()
     {
@@ -69,8 +69,10 @@ public sealed class SenderResolverTests
     [Fact]
     public void A_reply_number_that_is_not_plus_and_digits_is_shown_as_a_name()
     {
+        var expected = new ShownSender("Reply", SenderKind.Name, "account", FromAccount: true) { IsReplyNumber = true };
+
         SenderResolver.Resolve(Plain, new SenderSettings(new SmsSender(SmsSenderKind.ReplySms, null), "Reply"))
-            .Should().Be(new ShownSender("Reply", SenderKind.Name, "account", FromAccount: true));
+            .Should().Be(expected);
     }
 
     [Fact]
@@ -87,14 +89,26 @@ public sealed class SenderResolverTests
     public void Without_sender_fields_replysms_and_subject_senders_show_the_reply_number(string kind)
     {
         SenderResolver.Resolve(Plain, Settings(Enum.Parse<SmsSenderKind>(kind), null))
-            .Should().Be(new ShownSender(ReplyNumber, SenderKind.Number, "account", FromAccount: true));
+            .Should().Be(ShownReplyNumber("account"));
     }
 
     [Fact]
     public void Replysms_shows_the_reply_number_whatever_the_sms_sender()
     {
         SenderResolver.Resolve(Plain with { OriginatorSource = "replysms" }, Settings(SmsSenderKind.Text, "Acme"))
-            .Should().Be(new ShownSender(ReplyNumber, SenderKind.Number, "replysms", FromAccount: true));
+            .Should().Be(ShownReplyNumber("replysms"));
+    }
+
+    [Fact]
+    public void A_number_setting_is_no_reply_number()
+    {
+        SenderResolver.Resolve(Plain, Settings(SmsSenderKind.Number, "+46701740697")).IsReplyNumber.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_number_the_request_names_is_no_reply_number()
+    {
+        Resolve(Plain with { OriginatorNumber = "+46701740698" }).IsReplyNumber.Should().BeFalse();
     }
 
     [Fact]
@@ -170,7 +184,7 @@ public sealed class SenderResolverTests
     public void A_sender_number_that_is_no_number_shows_the_reply_number()
     {
         Resolve(Plain with { OriginatorNumber = "Acme" }, Settings(SmsSenderKind.Text, "Setting"))
-            .Should().Be(new ShownSender(ReplyNumber, SenderKind.Number, "number", FromAccount: true));
+            .Should().Be(ShownReplyNumber("number"));
     }
 
     [Fact]
@@ -179,7 +193,7 @@ public sealed class SenderResolverTests
         var request = Plain with { OriginatorSource = "number", OriginatorNumber = "Acme" };
 
         Resolve(request, Settings(SmsSenderKind.Text, "Setting"))
-            .Should().Be(new ShownSender(ReplyNumber, SenderKind.Number, "number", FromAccount: true));
+            .Should().Be(ShownReplyNumber("number"));
     }
 
     [Fact]
@@ -208,14 +222,14 @@ public sealed class SenderResolverTests
         string? subject, string? text, string? number, string source)
     {
         Resolve(Plain with { Subject = subject, OriginatorText = text, OriginatorNumber = number }, Settings(SmsSenderKind.Text, "Setting"))
-            .Should().Be(new ShownSender(ReplyNumber, SenderKind.Number, source, FromAccount: true));
+            .Should().Be(ShownReplyNumber(source));
     }
 
     [Fact]
     public void A_named_replysms_shows_the_reply_number_beside_a_subject()
     {
         Resolve(Plain with { OriginatorSource = "replysms", Subject = "SubjField" }, Settings(SmsSenderKind.Text, "Setting"))
-            .Should().Be(new ShownSender(ReplyNumber, SenderKind.Number, "replysms", FromAccount: true));
+            .Should().Be(ShownReplyNumber("replysms"));
     }
 
     [Theory]
@@ -236,4 +250,7 @@ public sealed class SenderResolverTests
     private static ShownSender Resolve(SendRequest request) => SenderResolver.Resolve(request, Settings(SmsSenderKind.ReplySms, null));
 
     private static SenderSettings Settings(SmsSenderKind kind, string? value) => new(new SmsSender(kind, value), ReplyNumber);
+
+    private static ShownSender ShownReplyNumber(string source) =>
+        new(ReplyNumber, SenderKind.Number, source, FromAccount: true) { IsReplyNumber = true };
 }

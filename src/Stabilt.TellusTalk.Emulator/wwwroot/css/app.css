@@ -527,6 +527,62 @@ pre {
   font-size: 12px;
 }
 
+.tt-phone .reply a {
+  color: var(--accent-text);
+}
+
+/* The field and its button sit inside the bar's own rounded outline, which shows the focus for the field. */
+.tt-phone form.reply {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 3px 3px 14px;
+}
+
+.tt-phone form.reply:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.tt-phone .reply input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+.tt-phone .reply input::placeholder {
+  color: var(--muted);
+}
+
+.tt-phone .reply button {
+  display: grid;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent-text);
+  color: var(--surface);
+  cursor: pointer;
+  place-items: center;
+}
+
+.tt-phone .reply button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tt-phone .reply button svg {
+  width: 14px;
+  height: 14px;
+}
+
 .tt-phone .home {
   width: 110px;
   height: 4px;
@@ -588,6 +644,15 @@ pre {
   background: transparent;
   box-shadow: inset 0 -2px 0 var(--accent);
   color: inherit;
+}
+
+/* The recipient's own replies, on the right as a phone shows what its owner sent. The text accent and the surface
+   reach 4.5:1 against each other in either scheme, which the accent itself does not. */
+.tt-bubble.mine {
+  margin: 8px 0 0 auto;
+  border-radius: 16px 16px 5px 16px;
+  background: var(--accent-text);
+  color: var(--surface);
 }
 
 .tt-heading {
@@ -704,24 +769,28 @@ pre {
   color: var(--muted);
 }
 
-.tt-reports {
+.tt-reports,
+.tt-replies {
   margin-top: 22px;
 }
 
 .tt-reports h3,
+.tt-replies h3,
 .tt-request h3 {
   margin: 0 0 6px;
   font-size: 14px;
   font-weight: 600;
 }
 
-.tt-reports ol {
+.tt-reports ol,
+.tt-replies ol {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.tt-reports li {
+.tt-reports li,
+.tt-replies li {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -731,26 +800,66 @@ pre {
   overflow-wrap: anywhere;
 }
 
-.tt-reports li code {
+.tt-reports li code,
+.tt-replies li code {
   min-width: 0;
 }
 
 .tt-reports li.unsent code,
-.tt-reports li .outcome {
+.tt-reports li .outcome,
+.tt-replies li.unsent code,
+.tt-replies li .outcome {
   color: var(--muted);
 }
 
-.tt-reports li time {
+.tt-reports li time,
+.tt-replies li time {
   margin-left: auto;
   color: var(--muted);
   font-size: 12px;
 }
 
-.tt-reports li .failed-reason {
+.tt-reports li .failed-reason,
+.tt-replies li .failed-reason {
   flex-basis: 100%;
   color: var(--red);
   font-size: 12px;
   white-space: pre-line;
+}
+
+/* A reply's text and its posts take lines of their own under its sender and time, the posts indented under it. */
+.tt-replies .said,
+.tt-replies .posts {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.tt-replies .said {
+  white-space: pre-wrap;
+}
+
+.tt-replies .posts li {
+  padding: 4px 0 4px 12px;
+  border-bottom: 0;
+  border-left: 2px solid var(--line);
+}
+
+.tt-replies .tt-views {
+  margin-left: auto;
+}
+
+.tt-replies pre {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+}
+
+.tt-post pre.readable + pre.sent,
+.tt-post:has(input[value="sent"]:checked) pre.readable {
+  display: none;
+}
+
+.tt-post:has(input[value="sent"]:checked) pre.readable + pre.sent {
+  display: block;
 }
 
 .tt-status {
@@ -791,7 +900,8 @@ pre {
   margin: 0;
 }
 
-.tt-request pre {
+.tt-request pre,
+.tt-replies pre {
   overflow-x: auto;
   padding: 10px 12px;
   border: 1px solid var(--line);

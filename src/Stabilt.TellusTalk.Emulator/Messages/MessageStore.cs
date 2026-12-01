@@ -2,8 +2,10 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Microsoft.Extensions.Options;
+using Stabilt.TellusTalk.Emulator.Replies;
 using Stabilt.TellusTalk.Emulator.Reports;
 using Stabilt.TellusTalk.Emulator.Requests;
+using Stabilt.TellusTalk.Emulator.Senders;
 
 namespace Stabilt.TellusTalk.Emulator.Messages;
 
@@ -15,20 +17,27 @@ internal sealed class MessageStore(TimeProvider time, IOptions<EmulatorOptions> 
     private readonly HashSet<string> _released = new(StringComparer.Ordinal);
     private readonly HashSet<string> _reportsTaken = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<ReportAttempt>> _reports = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<Reply>> _replies = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Guid, Channel<StoreChange>> _subscribers = new();
     private readonly Channel<Message> _blocked = Channel.CreateUnbounded<Message>();
+    private readonly IReadOnlyList<string> _replyNumbers = ReplyNumberPool.From(options.Value);
 
     /// <summary>K8 holds a send back as a duplicate of one "sent within 5 minutes".</summary>
     private static readonly TimeSpan DuplicateWindow = TimeSpan.FromMinutes(5);
 
-    /// <summary>Stores the messages, holding back each that duplicates one already stored, and returns them as stored.</summary>
+    /// <summary>
+    /// Stores the messages, each showing the reply number its user and recipient keep, holding back each that
+    /// duplicates one already stored, and returns them as stored.
+    /// </summary>
     public IReadOnlyList<Message> Add(IReadOnlyList<Message> messages)
     {
         List<Message> stored = [];
         lock (_lock)
         {
-            foreach (var message in messages)
+            foreach (var received in messages)
             {
+                var message = WithReplyNumber(received);
+
                 // K8's duplicate key on another channel is unobserved, so only an SMS is held back. A message already
                 // blocked for another reason is not also a duplicate.
                 var original = options.Value.BlockDuplicates &&
@@ -128,6 +137,7 @@ internal sealed class MessageStore(TimeProvider time, IOptions<EmulatorOptions> 
             _released.Clear();
             _reportsTaken.Clear();
             _reports.Clear();
+            _replies.Clear();
         }
 
         Publish(StoreChange.Cleared);
@@ -180,6 +190,43 @@ internal sealed class MessageStore(TimeProvider time, IOptions<EmulatorOptions> 
         lock (_lock)
         {
             return _reports.TryGetValue(id, out var reports) ? [.. reports.OrderBy(report => report.At)] : [];
+        }
+    }
+
+    /// <summary>
+    /// The newest message sent to <paramref name="recipient"/> that shows <paramref name="replyNumber"/> as a number the
+    /// pool handed out, which is the one a reply to that number joins.
+    /// </summary>
+    public Message? NewestToReplyTo(string recipient, string replyNumber) =>
+        List(MessageState.Sent, to: recipient, channel: MessageChannel.Sms)
+            .Where(message => message.Sms is { Sender.IsReplyNumber: true })
+            .Where(message => string.Equals(message.Sms!.Sender.Display, replyNumber, StringComparison.Ordinal))
+            .FirstOrDefault();
+
+    public void AddReply(Reply reply)
+    {
+        lock (_lock)
+        {
+            if (_messages.Exists(message => string.Equals(message.Id, reply.MessageId, StringComparison.Ordinal)))
+            {
+                if (!_replies.TryGetValue(reply.MessageId, out var replies))
+                {
+                    replies = [];
+                    _replies[reply.MessageId] = replies;
+                }
+
+                replies.Add(reply);
+            }
+        }
+
+        Publish(StoreChange.Replied);
+    }
+
+    public IReadOnlyList<Reply> Replies(string id)
+    {
+        lock (_lock)
+        {
+            return _replies.TryGetValue(id, out var replies) ? [.. replies.OrderBy(reply => reply.ReceivedAt)] : [];
         }
     }
 
@@ -245,7 +292,27 @@ internal sealed class MessageStore(TimeProvider time, IOptions<EmulatorOptions> 
             _released.Remove(id);
             _reportsTaken.Remove(id);
             _reports.Remove(id);
+            _replies.Remove(id);
         }
+    }
+
+    /// <summary>
+    /// Called under the lock, so two users sending to one recipient cannot take the same free number. Only a number the
+    /// pool handed out holds one for its user and recipient, not a request's own number that equals it.
+    /// </summary>
+    private Message WithReplyNumber(Message message)
+    {
+        if (message.Sms is not { Sender.IsReplyNumber: true } sms)
+        {
+            return message;
+        }
+
+        var held = _messages
+            .Where(other => other.Sms is { Sender.IsReplyNumber: true })
+            .Select(other => new HeldNumber(other.UserName, other.To.Address, other.Sms!.Sender.Display));
+        var number = ReplyNumberPool.Choose(_replyNumbers, message.UserName, message.To.Address, held);
+
+        return message with { Sms = sms with { Sender = sms.Sender with { Display = number } } };
     }
 
     /// <summary>

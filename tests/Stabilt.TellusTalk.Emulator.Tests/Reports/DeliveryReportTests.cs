@@ -208,5 +208,5 @@ public sealed class DeliveryReportTests
             .Single();
     }
 
-    private static JsonDocument Serialize(DeliveryReport report) => JsonDocument.Parse(DeliveryReport.Json(report));
+    private static JsonDocument Serialize(DeliveryReport report) => JsonDocument.Parse(report.Post().Fields.GetRawText());
 }

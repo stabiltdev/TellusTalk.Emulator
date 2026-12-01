@@ -14,14 +14,14 @@ namespace Stabilt.TellusTalk.Emulator.Reports;
 /// </summary>
 internal static class ReportXml
 {
-    public static string Write(DeliveryReport report)
+    public static string Write(PostFields fields)
     {
         var xml = new StringBuilder("<root>");
-        foreach (var field in DeliveryReport.Fields(report).EnumerateObject())
+        foreach (var field in fields.Fields.EnumerateObject())
         {
-            if (field.NameEquals("report_time"))
+            if (field.NameEquals(fields.TimeField))
             {
-                Text(xml, field.Name, report.PythonReportTime);
+                Text(xml, field.Name, fields.PythonTime);
             }
             else
             {

@@ -17,7 +17,7 @@ public sealed class ReportFormatTests
     {
         var message = Message("""{"to":"sms:+46701740686","text":"Probe V31a: a report as XML.","echo":{"probe":"V31a"}}""");
 
-        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Failed, _time.GetUtcNow()));
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Failed, _time.GetUtcNow()).Post());
 
         xml.Should().Be(
             "<root><log_status>txtDELIVERY_FAILED</log_status><log_status_code>21</log_status_code>" +
@@ -36,7 +36,7 @@ public sealed class ReportFormatTests
     {
         var message = Message("""{"to":"sms:+46701740605","subject":"Menu","text":"Fish & \"chips\" <today>"}""");
 
-        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()).Post());
 
         xml.Should().Contain("<text>Menu\n\nFish &amp; \"chips\" &lt;today&gt;</text>");
         xml.Should().Contain("<html>Menu&lt;br&gt;\n&lt;br&gt;\nFish &amp; \"chips\" &lt;today&gt;</html>");
@@ -47,7 +47,7 @@ public sealed class ReportFormatTests
     {
         var message = Message("""{"to":"sms:+46701740605","text":"Hej åäö 😀","echo":{"namn":"Åsa"}}""");
 
-        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()).Post());
 
         xml.Should().Contain("<text>Hej &#229;&#228;&#246; &#128512;</text>");
         xml.Should().Contain("<echo><namn>&#197;sa</namn></echo>");
@@ -59,7 +59,7 @@ public sealed class ReportFormatTests
     {
         var message = Message("""{"to":"sms:+46701740605","text":"Hej","echo":{"order":{"id":7,"paid":true,"tags":["a","b"],"note":null,"empty":"","price":1.50}}}""");
 
-        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()).Post());
 
         xml.Should().Contain("<echo><order><id>7</id><paid>True</paid><tags>['a', 'b']</tags><note /><empty /><price>1.5</price></order></echo>");
     }
@@ -74,7 +74,7 @@ public sealed class ReportFormatTests
     {
         var message = Message($$"""{"to":"sms:+46701740605","text":"Hej","echo":{{echo}}}""");
 
-        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()).Post());
 
         xml.Should().Contain(element);
     }
@@ -84,7 +84,7 @@ public sealed class ReportFormatTests
     {
         var message = Message("""{"to":"sms:+46701740605","text":"Hej","echo":{"a":1,"b":2,"a":3}}""");
 
-        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()).Post());
 
         xml.Should().Contain("<echo><a>3</a><b>2</b></echo>");
     }
@@ -94,7 +94,7 @@ public sealed class ReportFormatTests
     {
         var message = Message("""{"to":"sms:+4670174068X","text":"Probe V31c: a number K8 blocks."}""");
 
-        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Blocked, _time.GetUtcNow()));
+        var xml = ReportXml.Write(DeliveryReport.For(message, ReportStatus.Blocked, _time.GetUtcNow()).Post());
 
         xml.Should().Contain("<to_address />");
         xml.Should().Contain("<report_time />");
@@ -106,7 +106,7 @@ public sealed class ReportFormatTests
     {
         var message = Message("""{"to":"sms:+46701740687","text":"Probe V31b: a report as a form.","echo":{"probe":"V31b"}}""");
 
-        var form = ReportForm.Write(DeliveryReport.For(message, ReportStatus.Failed, _time.GetUtcNow()));
+        var form = ReportForm.Write(DeliveryReport.For(message, ReportStatus.Failed, _time.GetUtcNow()).Post());
 
         form.Should().Be(
             $"article_id=SMS_Sent&conversation_uuid={message.Id}&echo=%7B%22probe%22%3A+%22V31b%22%7D&failed_details=" +
@@ -122,7 +122,7 @@ public sealed class ReportFormatTests
     {
         var message = Message("""{"to":"sms:+46701740605","text":"a b+c/~_.-ö"}""");
 
-        var form = ReportForm.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+        var form = ReportForm.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()).Post());
 
         form.Should().Contain("&text=a+b%2Bc%2F~_.-%C3%B6&");
     }
@@ -133,7 +133,7 @@ public sealed class ReportFormatTests
         const string backslash = "\\";
         var message = Message("""{"to":"sms:+46701740605","text":"Hej","echo":{"a":1,"name":"Åsa","n":1.50,"ok":true,"list":[1,null],"q":"say \"hi\"\n","a":2}}""");
 
-        var form = ReportForm.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+        var form = ReportForm.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()).Post());
 
         QueryHelpers.ParseQuery(form)["echo"].ToString().Should().Be(
             $$"""{"a": 2, "name": "{{backslash}}u00c5sa", "n": 1.5, "ok": true, "list": [1, null], "q": "say \"hi\"\n"}""");
@@ -149,7 +149,7 @@ public sealed class ReportFormatTests
     {
         var message = Message($$"""{"to":"sms:+46701740605","text":"Hej","echo":{{echo}}}""");
 
-        var form = ReportForm.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+        var form = ReportForm.Write(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()).Post());
 
         form.Should().Contain(pair);
     }

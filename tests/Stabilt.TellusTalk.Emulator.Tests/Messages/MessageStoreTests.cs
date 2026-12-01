@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Stabilt.TellusTalk.Emulator.Messages;
+using Stabilt.TellusTalk.Emulator.Replies;
 using Stabilt.TellusTalk.Emulator.Reports;
 using Stabilt.TellusTalk.Emulator.Requests;
 using Stabilt.TellusTalk.Emulator.Sending.Reading;
@@ -230,6 +231,55 @@ public sealed class MessageStoreTests
 
         (await next).Should().BeTrue();
         changes.Current.Should().Be(new StoreChange("reported"));
+    }
+
+    [Fact]
+    public void A_reply_goes_with_its_message()
+    {
+        var store = Store();
+        var removed = Send(store, "Borta");
+        var cleared = Send(store, "Rensad");
+        store.AddReply(Reply(removed.Id, _time.GetUtcNow()));
+        store.AddReply(Reply(cleared.Id, _time.GetUtcNow()));
+
+        store.Remove(removed.Id);
+        store.AddReply(Reply(removed.Id, _time.GetUtcNow()));
+        store.Replies(removed.Id).Should().BeEmpty();
+        store.Replies(cleared.Id).Should().NotBeEmpty();
+        store.Clear();
+
+        store.Replies(cleared.Id).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_recorded_reply_is_announced()
+    {
+        var store = Store();
+        var message = Send(store, "Hej");
+        var cancellation = TestContext.Current.CancellationToken;
+        await using var changes = store
+            .Changes(cancellation)
+            .GetAsyncEnumerator(cancellation);
+        var next = changes.MoveNextAsync();
+
+        store.AddReply(Reply(message.Id, _time.GetUtcNow()));
+
+        (await next).Should().BeTrue();
+        changes.Current.Should().Be(new StoreChange("replied"));
+    }
+
+    [Fact]
+    public void Replies_are_listed_oldest_first()
+    {
+        var store = Store();
+        var message = Send(store, "Hej");
+        var earlier = Reply(message.Id, _time.GetUtcNow());
+        var later = Reply(message.Id, _time.GetUtcNow().AddSeconds(5));
+
+        store.AddReply(later);
+        store.AddReply(earlier);
+
+        store.Replies(message.Id).Should().Equal(earlier, later);
     }
 
     [Fact]
@@ -576,11 +626,93 @@ public sealed class MessageStoreTests
         store.TakeDueReports(TimeSpan.FromSeconds(1)).Should().Equal(sms);
     }
 
+    [Fact]
+    public void A_user_keeps_one_reply_number_for_a_recipient()
+    {
+        var store = Store(replyNumbers: "+46701740698, +46701740697");
+
+        var first = Send(store, "Your code is 482913");
+        var second = Send(store, "Your code is 551204");
+
+        first.Sms!.Sender.Display.Should().Be("+46701740698");
+        second.Sms!.Sender.Display.Should().Be("+46701740698");
+    }
+
+    [Fact]
+    public void Another_user_is_shown_the_next_free_reply_number_for_the_same_recipient()
+    {
+        var store = Store(replyNumbers: "+46701740698, +46701740697");
+
+        var tester = Send(store, "Your code is 482913");
+        var other = Send(store, "Your code is 482913", user: "other");
+        var otherElsewhere = Send(store, "Your code is 482913", to: "sms:+46701740606", user: "other");
+
+        tester.Sms!.Sender.Display.Should().Be("+46701740698");
+        other.Sms!.Sender.Display.Should().Be("+46701740697");
+        otherElsewhere.Sms!.Sender.Display.Should().Be("+46701740698");
+    }
+
+    [Fact]
+    public void Clearing_the_messages_lets_every_pair_start_over()
+    {
+        var store = Store(replyNumbers: "+46701740698, +46701740697");
+        var before = Send(store, "Your code is 482913");
+
+        store.Clear();
+        var after = Send(store, "Your code is 482913", user: "other");
+
+        before.Sms!.Sender.Display.Should().Be("+46701740698");
+        after.Sms!.Sender.Display.Should().Be("+46701740698");
+    }
+
+    [Fact]
+    public void A_number_the_request_names_holds_no_reply_number()
+    {
+        var store = Store(replyNumbers: "+46701740698, +46701740697");
+        Send(store, "Your code is 482913", user: "other", originatorNumber: "+46701740698");
+
+        var tester = Send(store, "Your code is 482913");
+
+        tester.Sms!.Sender.Display.Should().Be("+46701740698");
+    }
+
+    [Fact]
+    public void Two_messages_of_one_add_from_one_user_to_one_recipient_share_its_reply_number()
+    {
+        var store = Store(replyNumbers: "+46701740698, +46701740697");
+
+        var stored = store.Add([Create("Your code is 482913"), Create("Your code is 551204")]);
+
+        stored
+            .Select(message => message.Sms!.Sender.Display)
+            .Should().Equal("+46701740698", "+46701740698");
+    }
+
+    [Fact]
+    public void A_message_of_one_add_sees_the_number_an_earlier_one_took()
+    {
+        var store = Store(replyNumbers: "+46701740698, +46701740697");
+
+        var stored = store.Add([Create("Your code is 482913", user: "other"), Create("Your code is 551204")]);
+
+        stored
+            .Select(message => message.Sms!.Sender.Display)
+            .Should().Equal("+46701740698", "+46701740697");
+    }
+
+    private static Reply Reply(string messageId, DateTimeOffset at) =>
+        new(Guid.NewGuid().ToString("N"), messageId, at, "+46701740605", "JA", []);
+
     private static ReportAttempt Attempt(DateTimeOffset at) =>
         new(at, ReportStatus.Delivered, "https://example.se/reports", Sent: true, "200 OK", FailedReason: null);
 
-    private MessageStore Store(int retentionLimit = 1000, bool blockDuplicates = true) =>
-        new(_time, Options.Create(new EmulatorOptions { RetentionLimit = retentionLimit, BlockDuplicates = blockDuplicates }));
+    private MessageStore Store(int retentionLimit = 1000, bool blockDuplicates = true, string? replyNumbers = null) =>
+        new(_time, Options.Create(new EmulatorOptions
+        {
+            RetentionLimit = retentionLimit,
+            BlockDuplicates = blockDuplicates,
+            ReplyNumbers = replyNumbers,
+        }));
 
     private MessageFactory Factory() =>
         new(_time, Options.Create(new EmulatorOptions()));
@@ -592,7 +724,8 @@ public sealed class MessageStoreTests
         string? reportTo = null,
         string? subject = null,
         string user = "tester",
-        string? header = null)
+        string? header = null,
+        string? originatorNumber = null)
     {
         var fields = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
@@ -615,6 +748,11 @@ public sealed class MessageStoreTests
             fields["sms_header"] = header;
         }
 
+        if (originatorNumber is not null)
+        {
+            fields["sms_originator_number"] = originatorNumber;
+        }
+
         var json = JsonSerializer.Serialize(fields);
 
         return Factory()
@@ -631,9 +769,10 @@ public sealed class MessageStoreTests
         string? reportTo = null,
         string? subject = null,
         string user = "tester",
-        string? header = null) =>
+        string? header = null,
+        string? originatorNumber = null) =>
         store
-            .Add([Create(text, to, scheduledSendTime, reportTo, subject, user, header)])
+            .Add([Create(text, to, scheduledSendTime, reportTo, subject, user, header, originatorNumber)])
             .Single();
 
     private static SendRequest Request(string json)

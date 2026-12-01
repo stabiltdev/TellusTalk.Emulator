@@ -2,8 +2,10 @@ using System.Net;
 using System.Text.Json;
 using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Stabilt.TellusTalk.Emulator.Messages;
+using Stabilt.TellusTalk.Emulator.Replies;
 using Stabilt.TellusTalk.Emulator.Tests.Support;
 
 namespace Stabilt.TellusTalk.Emulator.Tests.Page;
@@ -419,6 +421,195 @@ public sealed class PageTests
         page.QuerySelector("#detail .tt-reports").Should().BeNull();
     }
 
+    [Fact]
+    public async Task The_newest_SMS_from_a_reply_number_has_a_reply_field_that_posts_from_its_recipient()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Svara JA"}""");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        var bar = page.QuerySelector("#detail form#reply-bar")!;
+        bar.GetAttribute("method").Should().Be("post");
+        bar.GetAttribute("action").Should().Be("/replies");
+        bar.QuerySelector("input[type='hidden'][name='id']")!.GetAttribute("value").Should().Be(id);
+        bar.QuerySelector("input[type='hidden'][name='from']")!.GetAttribute("value").Should().Be("+46701740605");
+        bar.QuerySelector("input[type='hidden'][name='to']")!.GetAttribute("value").Should().Be("+46701740698");
+        bar.QuerySelector("input[name='text']")!.HasAttribute("required").Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task An_older_SMS_of_the_conversation_links_to_the_newest_instead_of_a_reply_field()
+    {
+        await using var emulator = new EmulatorFactory();
+        var older = await Send(emulator, """{"to":"sms:+46701740605","text":"Svara JA"}""");
+        emulator.Time.Advance(TimeSpan.FromMinutes(1));
+        var newest = await Send(emulator, """{"to":"sms:+46701740605","text":"Svara NEJ"}""");
+
+        using var page = await Page(emulator, $"?id={older}");
+
+        var bar = page.QuerySelector("#detail #reply-bar")!;
+        bar.LocalName.Should().NotBe("form");
+        bar.QuerySelector("a")!.GetAttribute("href").Should().Be($"/?tab=sent&id={newest}");
+    }
+
+    [Fact]
+    public async Task An_SMS_shown_with_a_name_keeps_the_phones_inert_bar()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Hej","sms_originator_text":"Acme"}""");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        page.QuerySelector("#reply-bar").Should().BeNull();
+        page.QuerySelector("#detail .tt-phone .reply")!.TextContent.Should().Be("Text message");
+    }
+
+    [Fact]
+    public async Task An_SMS_to_a_recipient_kept_as_written_keeps_the_phones_inert_bar()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, """{"to":"sms:0046701740605","text":"Svara JA"}""");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        page.QuerySelector("#detail .tt-phone").Should().NotBeNull();
+        page.QuerySelector("#reply-bar").Should().BeNull();
+        page.QuerySelector("#detail .tt-phone .reply")!.TextContent.Should().Be("Text message");
+    }
+
+    [Theory]
+    [InlineData("scheduled")]
+    [InlineData("blocked")]
+    public async Task A_scheduled_or_held_back_SMS_from_a_reply_number_keeps_the_phones_inert_bar(string tab)
+    {
+        await using var emulator = new EmulatorFactory();
+        await Send(emulator, """{"to":"sms:+46701740605","text":"Svara JA"}""");
+        await Send(emulator, """{"to":"sms:+46701740605","text":"Svara JA"}""");
+        await Send(emulator, """{"to":"sms:+46701740605","text":"Svara NEJ","scheduled_send_time":"2026-11-07T23:00:00Z"}""");
+
+        using var page = await Page(emulator, $"?tab={tab}");
+
+        page.QuerySelector("#reply-bar").Should().BeNull();
+        page.QuerySelector("#detail .tt-phone .reply")!.TextContent.Should().Be("Text message");
+    }
+
+    [Fact]
+    public async Task A_reply_posted_without_the_script_returns_to_the_message_it_joined()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Svara JA"}""");
+        using var client = emulator.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["id"] = id,
+            ["from"] = "+46701740605",
+            ["to"] = "+46701740698",
+            ["text"] = "JA",
+        });
+
+        using var response = await client.PostAsync(
+            new Uri("/replies", UriKind.Relative),
+            form,
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Found);
+        response.Headers.Location!.OriginalString.Should().Be($"/?tab=sent&id={id}");
+        emulator.Services
+            .GetRequiredService<MessageStore>()
+            .Replies(id)
+            .Should().ContainSingle().Which.Text.Should().Be("JA");
+    }
+
+    [Fact]
+    public async Task A_reply_posted_without_the_script_from_an_older_SMS_returns_to_the_newest_it_joined()
+    {
+        await using var emulator = new EmulatorFactory();
+        var older = await Send(emulator, """{"to":"sms:+46701740605","text":"Svara JA"}""");
+        emulator.Time.Advance(TimeSpan.FromMinutes(1));
+        var newest = await Send(emulator, """{"to":"sms:+46701740605","text":"Svara NEJ"}""");
+        using var client = emulator.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["id"] = older,
+            ["from"] = "+46701740605",
+            ["to"] = "+46701740698",
+            ["text"] = "JA",
+        });
+
+        using var response = await client.PostAsync(
+            new Uri("/replies", UriKind.Relative),
+            form,
+            TestContext.Current.CancellationToken);
+
+        response.Headers.Location!.OriginalString.Should().Be($"/?tab=sent&id={newest}");
+    }
+
+    [Fact]
+    public async Task A_reply_shows_in_the_phone_and_with_what_was_posted()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Svara JA","reply_to":"https://example.se/replies"}""");
+        var reply = await Reply(emulator, "Ja tack åäö");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        page.QuerySelector("#conversation .tt-bubble.mine")!.TextContent.Should().Be("Ja tack åäö");
+        var replies = page.QuerySelector("#replies")!;
+        Collapsed(replies.TextContent).Should().Contain("From +46701740605").And.Contain("200 OK");
+        replies.QuerySelector("code")!.TextContent.Should().Be("https://example.se/replies");
+        replies.QuerySelector("pre.sent")!.TextContent.Should().Be(emulator.Reports.Received.Single().Body);
+        replies.QuerySelector("pre.readable")!.TextContent.Should().Contain("\"html\": \"Ja tack åäö\"");
+        replies.QuerySelectorAll($"input[type='radio'][name='post-{reply.Id}-0']").Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task A_failed_reply_post_shows_the_reason_TellusTalk_logs_a_failed_report_with()
+    {
+        await using var emulator = new EmulatorFactory();
+        emulator.Reports.Answer = HttpStatusCode.InternalServerError;
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Svara JA","reply_to":"https://example.se/replies"}""");
+        await Reply(emulator, "JA");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        page.QuerySelector("#replies .failed-reason")!.TextContent
+            .Should().Be("Failed as TellusTalk logs a failed report: HTTPError: Error Code: 500\nreason: Internal Server Error");
+    }
+
+    [Fact]
+    public async Task A_reply_posted_as_XML_is_shown_as_sent_alone()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, Json(new
+        {
+            to = "sms:+46701740605",
+            text = "Svara JA",
+            reply_to = """https:{"content_type":"application/xml"}://example.se/replies""",
+        }));
+        await Reply(emulator, "JA");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        page.QuerySelectorAll("#replies pre").Should().ContainSingle().Which.ClassList.Should().Contain("sent");
+        page.QuerySelectorAll("#replies .tt-views").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_reply_to_a_message_without_reply_to_says_it_was_not_sent()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Svara JA"}""");
+        await Reply(emulator, "JA");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        var replies = page.QuerySelector("#replies")!;
+        replies.TextContent.Should().Contain(
+            "Not sent: without reply_to, TellusTalk e-mails a reply to the user's own address, and the emulator sends no e-mail.");
+        replies.QuerySelectorAll("pre").Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData("true")]
     [InlineData("\"true\"")]
@@ -770,7 +961,7 @@ public sealed class PageTests
     public async Task The_phone_s_decorations_are_hidden_from_assistive_technology()
     {
         await using var emulator = new EmulatorFactory();
-        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Hej"}""");
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Hej","sms_originator_text":"Acme"}""");
 
         using var page = await Page(emulator, $"?id={id}");
 
@@ -867,6 +1058,15 @@ public sealed class PageTests
         using var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         return answer.RootElement.GetProperty("job_id").GetString()!;
+    }
+
+    private static async Task<Reply> Reply(EmulatorFactory emulator, string text)
+    {
+        var reply = await emulator.Services
+            .GetRequiredService<ReplySender>()
+            .Send("+46701740605", "+46701740698", text, TestContext.Current.CancellationToken);
+
+        return reply!;
     }
 
     private static string Json(object value) => JsonSerializer.Serialize(value);

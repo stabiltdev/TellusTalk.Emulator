@@ -13,6 +13,6 @@ internal sealed class GetMessageEndpoint : IEndpoint
         [FromServices] TimeProvider time,
         string id) =>
         store.Find(id) is { } message
-            ? TypedResults.Ok(MessageResponse.From(message, time.GetUtcNow(), store.Reports(message.Id)))
+            ? TypedResults.Ok(MessageResponse.From(message, time.GetUtcNow(), store.Reports(message.Id), store.Replies(message.Id)))
             : TypedResults.NotFound();
 }
