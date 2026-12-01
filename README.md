@@ -390,6 +390,11 @@ the text. The reply joins the newest SMS that went out to `from` and showed `to`
 and is answered `404` when none did. The emulator also requires that `to` is a number its pool handed out, so a
 message whose `sms_originator_number` is a pool number of its own holds no reply.
 
+On the page, a reply is written as the recipient, in the phone's field under the newest message of a conversation: the
+one a reply joins. An older message of the conversation links to the newest instead, and an SMS shown with a name,
+blocked or scheduled for later keeps the phone's inert bar. The page shows each reply in the phone and under Replies,
+with what was posted to each address.
+
 The reply is posted to each URL in that message's `reply_to`, as JSON in TellusTalk's order of fields: `html`,
 `subject`, `to_address`, `from_name`, `from_address`, `conversation_uuid`, `quantity`, `job_uuid`, `text`,
 `received_time`, `to_name`, `log_uuid` and `echo`. The body is compact, with characters outside ASCII escaped as

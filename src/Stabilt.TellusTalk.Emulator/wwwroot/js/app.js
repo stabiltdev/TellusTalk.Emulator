@@ -1,5 +1,5 @@
 // The page works without this script as plain linked pages; it adds moving between them in place, live updates,
-// deleting, the theme switch, local times, new marks and remembering how a request is shown.
+// deleting, replying in place, the theme switch, local times, new marks and remembering how a request is shown.
 (function () {
   "use strict";
 
@@ -109,6 +109,13 @@
   });
 
   document.addEventListener("submit", function (event) {
+    var bar = event.target.closest("#reply-bar");
+    if (bar) {
+      event.preventDefault();
+      reply(bar);
+      return;
+    }
+
     var form = event.target.closest("#search");
     if (!form) {
       return;
@@ -138,6 +145,40 @@
       body: JSON.stringify({ status: button.dataset.report }),
     })
       .then(refresh)
+      .finally(function () {
+        button.disabled = false;
+      });
+  }
+
+  // Replies, through the read API. A reply joins the newest message from its number, which is not the one shown when a
+  // newer one arrived meanwhile; the page then moves to it.
+  function reply(form) {
+    var field = form.elements.text;
+    var button = form.querySelector("button");
+    var shown = form.elements.id.value;
+    button.disabled = true;
+    fetch("/api/replies", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from: form.elements.from.value, to: form.elements.to.value, text: field.value }),
+    })
+      .then(function (response) {
+        return response.ok ? response.json() : null;
+      })
+      .then(function (sent) {
+        // A reply that joined nothing finds the page out of date, its message deleted since it was shown.
+        if (!sent) {
+          refresh();
+          return;
+        }
+
+        field.value = "";
+        if (sent.messageId === shown) {
+          refresh();
+        } else {
+          navigate("/?tab=sent&id=" + encodeURIComponent(sent.messageId), "push");
+        }
+      })
       .finally(function () {
         button.disabled = false;
       });
@@ -262,6 +303,31 @@
     }
   }
 
+  // A new reply lands at the foot of a conversation that may be scrolled away from it, as on a phone.
+  function replaceConversation(next) {
+    var replies = document.querySelectorAll("#conversation .mine").length;
+    replace(next, "conversation");
+    var conversation = document.getElementById("conversation");
+    if (conversation && conversation.querySelectorAll(".mine").length > replies) {
+      conversation.scrollTop = conversation.scrollHeight;
+    }
+  }
+
+  // A reply half written survives a refresh: the bar is swapped only while its field is empty, and keeps the focus.
+  function replaceReplyBar(next) {
+    var field = document.querySelector('#reply-bar input[name="text"]');
+    if (field && field.value) {
+      return;
+    }
+
+    var focused = field && document.activeElement === field;
+    replace(next, "reply-bar");
+    var fresh = focused && document.querySelector('#reply-bar input[name="text"]');
+    if (fresh) {
+      fresh.focus({ preventScroll: true });
+    }
+  }
+
   function syncSearch(next) {
     ["tab", "q"].forEach(function (name) {
       var current = document.querySelector('#search input[name="' + name + '"]');
@@ -332,6 +398,11 @@
   var refreshing = false;
   var again = false;
 
+  function shownMessage() {
+    var button = document.querySelector("#detail [data-delete]");
+    return button ? button.dataset.delete : null;
+  }
+
   function refresh() {
     if (refreshing) {
       again = true;
@@ -341,8 +412,7 @@
     var startedAt = navigation;
 
     // The page is asked for the message shown, so the refreshed list highlights the one the detail keeps showing.
-    var shownButton = document.querySelector("#detail [data-delete]");
-    var shown = shownButton ? shownButton.dataset.delete : null;
+    var shown = shownMessage();
     var address = new URL(location.href);
     if (shown) {
       address.searchParams.set("id", shown);
@@ -355,8 +425,9 @@
           return;
         }
 
-        // A move made meanwhile shows another address; this answer would undo it, so the refresh is asked for again.
-        if (startedAt !== navigation) {
+        // A move made meanwhile shows another address, or, when it began before this refresh, another message; this
+        // answer would undo it, so the refresh is asked for again.
+        if (startedAt !== navigation || shownMessage() !== shown) {
           again = true;
           return;
         }
@@ -367,6 +438,9 @@
         replace(next, "list");
         if (stillListed) {
           replace(next, "reports");
+          replaceConversation(next);
+          replace(next, "replies");
+          replaceReplyBar(next);
         } else {
           replace(next, "detail");
         }

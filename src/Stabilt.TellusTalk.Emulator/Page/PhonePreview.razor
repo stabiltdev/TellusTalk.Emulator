@@ -15,7 +15,7 @@
             <div class="name">@Sender</div>
             <div class="kind">Text message</div>
         </div>
-        <div class="chat" role="region" aria-label="Conversation" tabindex="0">
+        <div id="conversation" class="chat" role="region" aria-label="Conversation" tabindex="0">
             <div class="stamp"><time datetime="@PageTime.Iso(Time)">@PageTime.Fallback(Time)</time></div>
             <p class="tt-bubble">@for (var part = 0; part < Parts.Count; part++)
                 {
@@ -32,8 +32,19 @@
             {
                 <p class="note">@Note</p>
             }
+            @foreach (var reply in Replies)
+            {
+                <p class="tt-bubble mine" title="@PageTime.Fallback(reply.At)">@reply.Text</p>
+            }
         </div>
-        <div class="reply" aria-hidden="true">Text message</div>
+        @if (Bar is null)
+        {
+            <div class="reply" aria-hidden="true">Text message</div>
+        }
+        else
+        {
+            @Bar
+        }
         <div class="home" aria-hidden="true"></div>
     </div>
 </div>
@@ -52,6 +63,14 @@
     /// <summary>A line under the bubble, such as that the message was not sent.</summary>
     [Parameter]
     public string? Note { get; set; }
+
+    /// <summary>The recipient's replies, oldest first, each shown as the recipient's own bubble.</summary>
+    [Parameter]
+    public IReadOnlyList<(DateTimeOffset At, string Text)> Replies { get; set; } = [];
+
+    /// <summary>What takes the place of the phone's input bar; <c>null</c> keeps the bar inert.</summary>
+    [Parameter]
+    public RenderFragment? Bar { get; set; }
 
     private string Initial => Sender.Length == 0 ? "?" : Sender[..1].ToUpperInvariant();
 }

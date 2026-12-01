@@ -1,5 +1,6 @@
 @* The page: the tabs over a list of messages, and the selected message beside it. The list and the detail live here
    rather than in components of their own, since a component's parameters are public and the message is not. *@
+@using Stabilt.TellusTalk.Emulator.Replies
 @using Stabilt.TellusTalk.Emulator.Sending.Reading
 @inject MessageStore Store
 @inject TimeProvider Time
@@ -125,12 +126,14 @@
             }
         </a>;
 
-    private RenderFragment Detail(Message message) => message.Sms is { } sms ? SmsDetail(message, sms) : PlainDetail(message);
+    private RenderFragment Detail(Message message) =>
+        message.Sms is { } sms ? SmsDetail(message, sms, Store.Replies(message.Id)) : PlainDetail(message);
 
-    private RenderFragment SmsDetail(Message message, SmsContent sms) =>
+    private RenderFragment SmsDetail(Message message, SmsContent sms, IReadOnlyList<Reply> replies) =>
         @<div class="tt-message">
             <PhonePreview Sender="@sms.Sender.Display" Time="@message.ShownAt" Parts="@Segments(message.Text, sms.Parts)"
-                          Note="@(message.BlockedReason is null ? null : "Not sent")" />
+                          Note="@(message.BlockedReason is null ? null : "Not sent")" Replies="@Bubbles(replies)"
+                          Bar="@ReplyBar(message, sms)" />
             <div class="tt-info">
                 <div class="tt-heading">
                     <h2 class="tt-title">To @(message.To.Address)@FlashMark(message)</h2>
@@ -165,9 +168,115 @@
                 {
                     @Reports(message)
                 }
+                @if (sms.Sender.IsReplyNumber || replies.Count > 0)
+                {
+                    @RepliesSection(replies)
+                }
                 @Request(message)
             </div>
         </div>;
+
+    /// <summary>
+    /// The field is on the message a reply to its number would join, which is the newest that went out to its recipient
+    /// from that number; an older one links there instead. Any other SMS keeps the inert bar.
+    /// </summary>
+    private RenderFragment? ReplyBar(Message message, SmsContent sms)
+    {
+        if (!sms.Sender.IsReplyNumber || message.StateAt(Time.GetUtcNow()) != MessageState.Sent)
+        {
+            return null;
+        }
+
+        return Store.NewestToReplyTo(message.To.Address, sms.Sender.Display) switch
+        {
+            null => null,
+            var newest when string.Equals(newest.Id, message.Id, StringComparison.Ordinal) => ReplyField(message, sms),
+            var newest => NewestLink(newest),
+        };
+    }
+
+    private static RenderFragment ReplyField(Message message, SmsContent sms) =>
+        @<form id="reply-bar" class="reply" method="post" action="/replies">
+            <input type="hidden" name="id" value="@message.Id" />
+            <input type="hidden" name="from" value="@message.To.Address" />
+            <input type="hidden" name="to" value="@sms.Sender.Display" />
+            <input name="text" required autocomplete="off" placeholder="Text message"
+                   aria-label="Reply as @message.To.Address" />
+            <button type="submit" aria-label="Send the reply" title="Send the reply">
+                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 13V3.5M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+        </form>;
+
+    private static RenderFragment NewestLink(Message newest) =>
+        @<p id="reply-bar" class="reply">Replies go to the <a href="/?tab=sent&id=@newest.Id">newest message</a> from this number.</p>;
+
+    private static List<(DateTimeOffset At, string Text)> Bubbles(IReadOnlyList<Reply> replies) =>
+        replies
+            .Select(reply => (reply.ReceivedAt, reply.Text))
+            .ToList();
+
+    /// <summary>The live refresh swaps this section by its id, so a reply shows up without leaving the message.</summary>
+    private static RenderFragment RepliesSection(IReadOnlyList<Reply> replies) =>
+        @<section id="replies" class="tt-replies" aria-labelledby="replies-title">
+            <h3 id="replies-title">Replies</h3>
+            @if (replies.Count > 0)
+            {
+                <ol>
+                    @foreach (var reply in replies)
+                    {
+                        <li>
+                            <span class="from">From @reply.From</span>
+                            <time datetime="@PageTime.Iso(reply.ReceivedAt)">@PageTime.Fallback(reply.ReceivedAt)</time>
+                            <p class="said">@reply.Text</p>
+                            <ol class="posts">
+                                @for (var index = 0; index < reply.Posts.Count; index++)
+                                {
+                                    @Post(reply.Posts[index], $"post-{reply.Id}-{index}")
+                                }
+                            </ol>
+                        </li>
+                    }
+                </ol>
+            }
+            else
+            {
+                <p class="tt-sub">None yet.</p>
+            }
+        </section>;
+
+    /// <summary>
+    /// A JSON body has the request's switch, its radios named for the post so that each post switches on its own; an XML
+    /// or form body is shown as sent alone.
+    /// </summary>
+    private static RenderFragment Post(ReplyPost post, string name) =>
+        @<li class="tt-post @(post.Sent ? null : "unsent")">
+            <code>@post.Target</code>
+            <span class="outcome">@post.Outcome</span>
+            @if (post.Body is { } json && IsJson(json))
+            {
+                <fieldset class="tt-views" aria-label="How the post is shown">
+                    <input type="radio" id="@($"{name}-readable")" name="@name" value="readable" checked />
+                    <label for="@($"{name}-readable")">Readable</label>
+                    <input type="radio" id="@($"{name}-sent")" name="@name" value="sent" />
+                    <label for="@($"{name}-sent")">As sent</label>
+                </fieldset>
+            }
+            @if (post.FailedReason is { } failedReason)
+            {
+                <span class="failed-reason">TellusTalk logs it failed: @failedReason</span>
+            }
+            @if (post.Body is { } body)
+            {
+                if (IsJson(body))
+                {
+                    <pre class="readable">@ReadableJson.Write(body)</pre>
+                }
+                <pre class="sent">@body</pre>
+            }
+        </li>;
+
+    /// <summary>Of the formats a post is written in, only JSON begins with a brace.</summary>
+    private static bool IsJson(string body) => body.StartsWith('{');
 
     /// <summary>
     /// Without a phone, parts or reports, since how another channel arrives and how K8 reports it are unobserved. The
