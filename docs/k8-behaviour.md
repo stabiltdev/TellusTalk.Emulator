@@ -221,14 +221,14 @@ message or Failed with message) and an address, and one language for them all.
   `to_address` was `user_id:<user>` and `from_address` `sms:<the phone>`; `conversation_uuid` and `job_uuid` were the
   message's, `log_uuid` the reply's own; `quantity` was `1`; `received_time` had milliseconds and `Z`; `echo` was the
   message's as sent. The body had no `log_status`, `log_status_code`, `article_id`, `report_time` or
-  `text_linebreaksbr`.
+  `text_linebreaksbr`, and was written with a space after each comma and colon.
 - **2026-11-29:** a reply to a message without `reply_to` → an e-mail to the user's own address, with the subject `Re:`,
   the reply, the original message quoted, `Från:` and the phone, `Received Time` in Swedish time without an offset, the
   inbound row's `log_uuid` and the message's `echo`. A message with only `report_to` got its reply by e-mail too;
   `report_to` received nothing.
 - **2026-11-29:** the admin's log after a reply → an "SMS Reply" row, Inbound (400), from `sms:<the phone>` to
-  `user_id:<user>`, with the message's `job_uuid` and `conversation_uuid` and a log id of its own. A reply sent by e-mail
-  added an "Email Message Reply" row, Delivery Success (22).
+  `user_id:<user>`, with the message's `job_uuid` and `conversation_uuid`
+  and a log id of its own. A reply K8 passed on by e-mail added an "Email Message Reply" row, Delivery Success (22).
 
 ### The sender
 
@@ -430,6 +430,10 @@ is settled when someone observes the real thing.
   first, shared.
 - Whether K8 keeps a user's reply number for a recipient for good; the emulator keeps it as long as it holds a message
   between them that shows it, so a pair starts over once its messages are deleted or dropped by the retention limit.
+- What K8 does with a reply whose `reply_to` is an e-mail or `sms:` address; the emulator records each such address as
+  not sent.
+- Whether K8 e-mails a reply when `reply_to` held only invalid addresses; the emulator records it as it does for a
+  message without `reply_to`.
 - What a report's `text` is for an empty `subject`; the emulator takes it as no subject.
 - What else TellusTalk refuses, apart from a missing `Authorization`, the sender fields and the fields above, and with
   what text.

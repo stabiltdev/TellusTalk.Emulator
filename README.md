@@ -172,7 +172,7 @@ Assert.Empty(message.GetProperty("warnings").EnumerateArray());
 | Environment variable | Default | Meaning |
 |---|---|---|
 | `Emulator__SmsSender` | `replysms` | The user's Sender in TellusTalk: `replysms`, `text:<name>`, `number:<number>` or `subject`. Shown when a request has no sender field. |
-| `Emulator__ReplyNumbers` | `+46701740698` | The numbers TellusTalk hands out for replies, `+` and digits, separated by commas and tried in the order written. Each user is shown one per recipient: the first no other user holds for that recipient, kept as long as the emulator holds a message between them; when every number is held, the first is shared. Shown for `replysms`, for Sender `replysms` or `subject`, when the sender field K8 chose is empty, and for an `sms_originator_number` that is not `+` and digits. |
+| `Emulator__ReplyNumbers` | `+46701740698` | The numbers TellusTalk hands out for replies, `+` and digits, separated by commas and tried in the order written. Each user is shown one per recipient: the first no other user holds for that recipient, kept as long as the emulator holds a message between them that shows it; when every number is held, the first is shared. Shown for `replysms`, for Sender `replysms` or `subject`, when the sender field K8 chose is empty, and for an `sms_originator_number` that is not `+` and digits. |
 | `Emulator__SmsMaxParts` | `8` | The user's Max number of parts in TellusTalk, 1 or more: a text sent without `sms_max_parts` is cut to what fits that many parts. `sms_max_parts` holds over it. |
 | `Emulator__ReplyNumber` | none | Obsolete. Honoured only when `Emulator__ReplyNumbers` is not set, as a pool of one. |
 | `Emulator__AccountSender` | none | Obsolete. Honoured only when `Emulator__SmsSender` is not set: a value of `+` and digits means `replysms` with that number as a pool of one (unless `ReplyNumbers` or `ReplyNumber` is set); anything else means `text:<value>`. |
@@ -382,6 +382,11 @@ or `500`; the emulator takes every answer but `200` and `201` to fail it, so an 
 in time, or a host that does not resolve, also carries the reason TellusTalk's log gives it. The emulator checks the receiver's certificate, so from inside a container an app
 on the host is best given an `http://host.docker.internal:<port>/…` address.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/message-dark.png">
+  <img width="620" alt="An SMS's details: a to-spaces-removed warning, two report addresses, one with a masked header, and four report attempts, the two to a receiver that answers 500 with the reason TellusTalk's log fails them with." src="docs/screenshots/message-light.png">
+</picture>
+
 ## Replies
 
 A reply is what the recipient's phone sends back to the number an SMS was shown from. `POST /api/replies` takes
@@ -391,15 +396,17 @@ and is answered `404` when none did. The emulator also requires that `to` is a n
 message whose `sms_originator_number` is a pool number of its own holds no reply.
 
 On the page, a reply is written as the recipient, in the phone's field under the newest message of a conversation: the
-one a reply joins. An older message of the conversation links to the newest instead, and an SMS shown with a name,
-blocked or scheduled for later keeps the phone's inert bar. The page shows each reply in the phone and under Replies,
+one a reply joins. An older message of the conversation links to the newest instead, and an SMS shown with a name or
+from a number of its own rather than the pool's, to a recipient not written as `+` and digits, blocked, or scheduled for
+later keeps the phone's inert bar. The page shows each reply in the phone and under Replies,
 with what was posted to each address.
 
 The reply is posted to each URL in that message's `reply_to`, as JSON in TellusTalk's order of fields: `html`,
 `subject`, `to_address`, `from_name`, `from_address`, `conversation_uuid`, `quantity`, `job_uuid`, `text`,
-`received_time`, `to_name`, `log_uuid` and `echo`. The body is compact, with characters outside ASCII escaped as
-Python's `json.dumps` writes them; that escaping is inferred from TellusTalk's form reports, since a reply holding such
-characters was not seen posted. The headers, the address's own headers and format settings, the redirects, the
+`received_time`, `to_name`, `log_uuid` and `echo`. The emulator writes the body compact, where TellusTalk puts a space
+after each comma and colon, and escapes characters outside ASCII as Python's `json.dumps` does; that escaping is
+inferred from TellusTalk's JSON delivery report, which wrote `ł` escaped, since a reply holding such characters was not
+seen posted. The headers, the address's own headers and format settings, the redirects, the
 60-second limit and the certificate check are those of a [delivery report](#delivery-reports). A message's `report_to`
 gets no reply.
 
@@ -407,6 +414,8 @@ A message without `reply_to` is recorded as one post, not sent, whose target is 
 TellusTalk e-mails the reply to the user's own address, and the emulator sends no e-mail. A `reply_to` that is an e-mail
 or SMS address is recorded as not sent, one post for each address, since the emulator sends no e-mail or SMS; what
 TellusTalk does with such an address has not been observed.
+
+`POST /api/replies` answers with the reply:
 
 ```json
 {
@@ -418,11 +427,6 @@ TellusTalk does with such an address has not been observed.
   "posts": [ { "at": "2026-11-07T22:00:05+00:00", "target": "https://example.se/replies", "sent": true, "outcome": "200 OK", "failedReason": null, "body": "{\"html\":\"JA\", …}" } ]
 }
 ```
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/message-dark.png">
-  <img width="620" alt="An SMS's details: a to-spaces-removed warning, two report addresses, one with a masked header, and four report attempts, the two to a receiver that answers 500 with the reason TellusTalk's log fails them with." src="docs/screenshots/message-light.png">
-</picture>
 
 ## The read API
 
@@ -445,7 +449,7 @@ TellusTalk does with such an address has not been observed.
 `to` matches a message's `to` as given, on any channel. A `+` in it is sent as `%2B`: one left unescaped arrives as a
 space, and the query finds nothing. `q` searches the address, the text, an SMS's sender and another channel's subject.
 
-A `400` or `415` from the read API carries `{"message": "…"}`, saying what is wrong; that includes a body that is
+A `400`, `404` or `415` from the read API carries `{"message": "…"}`, saying what is wrong; that includes a body that is
 missing, is not JSON, or is not the JSON the endpoint takes.
 
 A message:
@@ -505,7 +509,8 @@ A message:
   that has not been seen.
 - `replies` lists every reply the message got, oldest first, each with its `posts`: one for each address it was posted
   to, or the one unsent post of a message without `reply_to`. A post's `body` is what was posted, also when the receiver
-  failed, and `null` when nothing was; `sent` and `outcome` read as a report's.
+  failed, and `null` when nothing was; `sent` and `outcome` read as a report's, and so does `failedReason`, whose rules
+  were not observed for a reply.
 
 ## Failing sends
 

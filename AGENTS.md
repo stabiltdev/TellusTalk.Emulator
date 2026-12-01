@@ -39,7 +39,7 @@ ASP.NET Core minimal APIs, Razor components rendered on the server, one containe
 | `src/Stabilt.TellusTalk.Emulator/Messages` | The in-memory store with its duplicate rule, the reply number each user and recipient keep, and the queue of what it blocks, scheduled release, and the read API's message endpoints |
 | `src/Stabilt.TellusTalk.Emulator/Replies` | Replies to an SMS: the message one joins, K8's reply body, posting it, and `POST /api/replies` |
 | `src/Stabilt.TellusTalk.Emulator/Reports` | Delivery reports: `AddressPoster`, which reports and replies post through, their form, sending them, sending them automatically or on request, and the blocked report of a held-back send or a blocked number, `BlockedReports` |
-| `src/Stabilt.TellusTalk.Emulator/Page` | The page's Razor components and endpoint; `wwwroot` holds its CSS, script and fonts |
+| `src/Stabilt.TellusTalk.Emulator/Page` | The page's Razor components and endpoints; `wwwroot` holds its CSS, script and fonts |
 | `src/Stabilt.TellusTalk.Emulator/Http` | `IEndpoint`, `MapEndpoints` and the read API's error body |
 | `src/Stabilt.TellusTalk.Emulator/Ids` | `Guid.CreateVersion1` |
 | `src/Stabilt.TellusTalk.Emulator.Aspire` | The Aspire package: `AddTellusTalkEmulator`, its settings and `WithReference`, in Aspire's own namespaces |
