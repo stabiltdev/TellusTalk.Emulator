@@ -551,6 +551,20 @@ public sealed class PageTests
     }
 
     [Fact]
+    public async Task A_failed_reply_post_shows_the_reason_TellusTalk_logs_a_failed_report_with()
+    {
+        await using var emulator = new EmulatorFactory();
+        emulator.Reports.Answer = HttpStatusCode.InternalServerError;
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Svara JA","reply_to":"https://example.se/replies"}""");
+        await Reply(emulator, "JA");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        page.QuerySelector("#replies .failed-reason")!.TextContent
+            .Should().Be("Failed as TellusTalk logs a failed report: HTTPError: Error Code: 500\nreason: Internal Server Error");
+    }
+
+    [Fact]
     public async Task A_reply_posted_as_XML_is_shown_as_sent_alone()
     {
         await using var emulator = new EmulatorFactory();
