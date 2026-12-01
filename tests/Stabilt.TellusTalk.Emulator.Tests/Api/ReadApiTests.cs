@@ -658,6 +658,105 @@ public sealed class ReadApiTests
         data.Should().Be("""{"kind":"added"}""");
     }
 
+    [Fact]
+    public async Task A_reply_is_answered_with_the_message_it_joined_and_its_posts()
+    {
+        await using var emulator = new EmulatorFactory();
+        var jobId = await Send(emulator, """{"to":"sms:+46701740605","text":"Svara JA","reply_to":"https://example.se/replies"}""");
+
+        using var response = await PostReply(emulator, """{"from":"+46701740605","to":"+46701740698","text":"JA"}""");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var reply = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var root = reply.RootElement;
+        root.GetProperty("id").GetString().Should().MatchRegex("^[0-9a-f]{12}1[0-9a-f]{3}[89ab][0-9a-f]{15}$");
+        root.GetProperty("messageId").GetString().Should().Be(jobId);
+        root.GetProperty("receivedAt").GetString().Should().Be("2026-11-07T22:00:00+00:00");
+        root.GetProperty("from").GetString().Should().Be("+46701740605");
+        root.GetProperty("text").GetString().Should().Be("JA");
+        var post = root.GetProperty("posts").EnumerateArray().Should().ContainSingle().Subject;
+        post.GetProperty("at").GetString().Should().Be("2026-11-07T22:00:00+00:00");
+        post.GetProperty("target").GetString().Should().Be("https://example.se/replies");
+        post.GetProperty("sent").GetBoolean().Should().BeTrue();
+        post.GetProperty("outcome").GetString().Should().Be("200 OK");
+        post.GetProperty("failedReason").ValueKind.Should().Be(JsonValueKind.Null);
+        using var body = JsonDocument.Parse(post.GetProperty("body").GetString()!);
+        body.RootElement.GetProperty("text").GetString().Should().Be("JA");
+    }
+
+    [Fact]
+    public async Task A_message_lists_its_replies_oldest_first()
+    {
+        await using var emulator = new EmulatorFactory();
+        var jobId = await Send(emulator, """{"to":"sms:+46701740605","text":"Svara JA","reply_to":"https://example.se/replies"}""");
+        using (await PostReply(emulator, """{"from":"+46701740605","to":"+46701740698","text":"Ja"}"""))
+        {
+        }
+
+        emulator.Time.Advance(TimeSpan.FromSeconds(1));
+        using (await PostReply(emulator, """{"from":"+46701740605","to":"+46701740698","text":"Nej"}"""))
+        {
+        }
+
+        using var message = await Get(emulator, $"/api/messages/{jobId}");
+
+        message.RootElement.GetProperty("replies").EnumerateArray()
+            .Select(reply => reply.GetProperty("text").GetString())
+            .Should().Equal("Ja", "Nej");
+    }
+
+    [Fact]
+    public async Task A_message_without_replies_has_an_empty_list()
+    {
+        await using var emulator = new EmulatorFactory();
+        var jobId = await Send(emulator, """{"to":"sms:+46701740605","text":"Hej"}""");
+
+        using var message = await Get(emulator, $"/api/messages/{jobId}");
+        using var list = await Get(emulator, "/api/messages");
+
+        message.RootElement.GetProperty("replies").GetArrayLength().Should().Be(0);
+        list.RootElement.GetProperty("messages").EnumerateArray()
+            .Select(listed => listed.GetProperty("replies").GetArrayLength())
+            .Should().Equal(0);
+    }
+
+    [Fact]
+    public async Task A_reply_that_joins_no_message_is_answered_404_with_why()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await PostReply(emulator, """{"from":"+46701740605","to":"+46701740698","text":"JA"}""");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be(
+            """{"message":"No SMS that went out to +46701740605 shows the reply number +46701740698; a reply joins the newest one that does."}""");
+    }
+
+    [Theory]
+    [InlineData("""{"from":"0701740605","to":"+46701740698","text":"JA"}""", "from must be + followed by digits: the number the reply comes from.")]
+    [InlineData("""{"from":"+46 70 174 06 05","to":"+46701740698","text":"JA"}""", "from must be + followed by digits: the number the reply comes from.")]
+    [InlineData("""{"from":"+46701740605","to":"Acme","text":"JA"}""", "to must be + followed by digits: the reply number it is sent to.")]
+    [InlineData("""{"from":"+46701740605","to":"+46701740698","text":""}""", "text must not be empty.")]
+    [InlineData("""{"from":"+46701740605","to":"+46701740698"}""", "text must not be empty.")]
+    public async Task A_reply_asked_for_wrongly_is_answered_400_with_why(string json, string message)
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await PostReply(emulator, json);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        answer.RootElement.GetProperty("message").GetString().Should().Be(message);
+    }
+
+    private static async Task<HttpResponseMessage> PostReply(EmulatorFactory emulator, string json)
+    {
+        using var client = emulator.CreateClient();
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+        return await client.PostAsync(new Uri("/api/replies", UriKind.Relative), content, TestContext.Current.CancellationToken);
+    }
+
     private static async Task<(string EventType, string Data)> ReadFirstEvent(HttpClient client, CancellationToken cancellationToken)
     {
         using var response = await client.GetAsync(

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Stabilt.TellusTalk.Emulator.Parts;
+using Stabilt.TellusTalk.Emulator.Replies;
 using Stabilt.TellusTalk.Emulator.Reports;
 using Stabilt.TellusTalk.Emulator.Requests;
 using Stabilt.TellusTalk.Emulator.Senders;
@@ -27,9 +28,14 @@ internal sealed record MessageResponse(
     IReadOnlyDictionary<string, JsonElement> Fields,
     IReadOnlyList<WarningResponse> Warnings,
     IReadOnlyList<ReportAttemptResponse> Reports,
+    IReadOnlyList<ReplyResponse> Replies,
     string Request)
 {
-    public static MessageResponse From(Message message, DateTimeOffset now, IReadOnlyList<ReportAttempt> reports)
+    public static MessageResponse From(
+        Message message,
+        DateTimeOffset now,
+        IReadOnlyList<ReportAttempt> reports,
+        IReadOnlyList<Reply> replies)
     {
         var sms = message.Sms;
 
@@ -53,6 +59,7 @@ internal sealed record MessageResponse(
             message.Request.Fields,
             [.. message.Warnings.Select(WarningResponse.From)],
             [.. reports.Select(ReportAttemptResponse.From)],
+            [.. replies.Select(ReplyResponse.Of)],
             message.RawRequest);
     }
 }
@@ -87,6 +94,30 @@ internal sealed record AddressResponse(
 internal sealed record WarningResponse(string Code, string? Field, string Text)
 {
     public static WarningResponse From(Warning warning) => new(warning.Code, warning.Field, warning.Text);
+}
+
+internal sealed record ReplyResponse(
+    string Id,
+    string MessageId,
+    DateTimeOffset ReceivedAt,
+    string From,
+    string Text,
+    IReadOnlyList<ReplyPostResponse> Posts)
+{
+    public static ReplyResponse Of(Reply reply) =>
+        new(reply.Id, reply.MessageId, reply.ReceivedAt, reply.From, reply.Text, [.. reply.Posts.Select(ReplyPostResponse.From)]);
+}
+
+internal sealed record ReplyPostResponse(
+    DateTimeOffset At,
+    string Target,
+    bool Sent,
+    string Outcome,
+    string? FailedReason,
+    string? Body)
+{
+    public static ReplyPostResponse From(ReplyPost post) =>
+        new(post.At, post.Target, post.Sent, post.Outcome, post.FailedReason, post.Body);
 }
 
 internal sealed record ReportAttemptResponse(

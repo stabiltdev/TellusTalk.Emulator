@@ -33,7 +33,7 @@ internal sealed class ListMessagesEndpoint : IEndpoint
         var now = time.GetUtcNow();
         var messages = store
             .List(wanted, to, q, wantedChannel)
-            .Select(message => MessageResponse.From(message, now, store.Reports(message.Id)))
+            .Select(message => MessageResponse.From(message, now, store.Reports(message.Id), store.Replies(message.Id)))
             .ToList();
 
         return TypedResults.Ok(new MessageList(messages.Count, messages));
