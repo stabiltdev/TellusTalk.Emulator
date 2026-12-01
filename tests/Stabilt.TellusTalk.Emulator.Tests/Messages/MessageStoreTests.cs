@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Stabilt.TellusTalk.Emulator.Messages;
+using Stabilt.TellusTalk.Emulator.Replies;
 using Stabilt.TellusTalk.Emulator.Reports;
 using Stabilt.TellusTalk.Emulator.Requests;
 using Stabilt.TellusTalk.Emulator.Sending.Reading;
@@ -230,6 +231,54 @@ public sealed class MessageStoreTests
 
         (await next).Should().BeTrue();
         changes.Current.Should().Be(new StoreChange("reported"));
+    }
+
+    [Fact]
+    public void A_reply_goes_with_its_message()
+    {
+        var store = Store();
+        var removed = Send(store, "Borta");
+        var cleared = Send(store, "Rensad");
+        store.AddReply(Reply(removed.Id, _time.GetUtcNow()));
+        store.AddReply(Reply(cleared.Id, _time.GetUtcNow()));
+
+        store.Remove(removed.Id);
+        store.AddReply(Reply(removed.Id, _time.GetUtcNow()));
+        store.Clear();
+
+        store.Replies(removed.Id).Should().BeEmpty();
+        store.Replies(cleared.Id).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_recorded_reply_is_announced()
+    {
+        var store = Store();
+        var message = Send(store, "Hej");
+        var cancellation = TestContext.Current.CancellationToken;
+        await using var changes = store
+            .Changes(cancellation)
+            .GetAsyncEnumerator(cancellation);
+        var next = changes.MoveNextAsync();
+
+        store.AddReply(Reply(message.Id, _time.GetUtcNow()));
+
+        (await next).Should().BeTrue();
+        changes.Current.Should().Be(new StoreChange("replied"));
+    }
+
+    [Fact]
+    public void Replies_are_listed_oldest_first()
+    {
+        var store = Store();
+        var message = Send(store, "Hej");
+        var earlier = Reply(message.Id, _time.GetUtcNow());
+        var later = Reply(message.Id, _time.GetUtcNow().AddSeconds(5));
+
+        store.AddReply(later);
+        store.AddReply(earlier);
+
+        store.Replies(message.Id).Should().Equal(earlier, later);
     }
 
     [Fact]
@@ -649,6 +698,9 @@ public sealed class MessageStoreTests
             .Select(message => message.Sms!.Sender.Display)
             .Should().Equal("+46701740698", "+46701740697");
     }
+
+    private static Reply Reply(string messageId, DateTimeOffset at) =>
+        new(Guid.NewGuid().ToString("N"), messageId, at, "+46701740605", "JA", []);
 
     private static ReportAttempt Attempt(DateTimeOffset at) =>
         new(at, ReportStatus.Delivered, "https://example.se/reports", Sent: true, "200 OK", FailedReason: null);

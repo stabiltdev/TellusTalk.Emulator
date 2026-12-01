@@ -521,3 +521,12 @@ is settled when someone observes the real thing.
 - Whether a scheduled send is checked again when it falls due; the emulator checks a send only when it is received.
 - Whether two sends exactly five minutes apart count as duplicates; the emulator holds the later one back, so its window
   includes the five minutes.
+- What `html` is for a reply with a line break; the emulator writes the text as it is.
+- What `quantity` is for a reply of several parts; the emulator writes its parts.
+- What `echo` is in a reply to a message without one; the emulator writes `null`.
+- Whether a `content_type` or headers in a `reply_to` address's settings apply to a reply; the emulator applies them as
+  it does for a report.
+- What happens when a `reply_to` receiver fails, and what K8's log shows for it; the emulator follows a report's rules.
+- What K8 does with a reply that has no message to join, and with one to a conversation whose newest message was shown
+  with a name; the emulator catches no reply for either.
+- Whether K8 retries a reply that its receiver fails; the emulator posts it once.

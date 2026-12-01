@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Microsoft.Extensions.Options;
+using Stabilt.TellusTalk.Emulator.Replies;
 using Stabilt.TellusTalk.Emulator.Reports;
 using Stabilt.TellusTalk.Emulator.Requests;
 using Stabilt.TellusTalk.Emulator.Senders;
@@ -16,6 +17,7 @@ internal sealed class MessageStore(TimeProvider time, IOptions<EmulatorOptions> 
     private readonly HashSet<string> _released = new(StringComparer.Ordinal);
     private readonly HashSet<string> _reportsTaken = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<ReportAttempt>> _reports = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<Reply>> _replies = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Guid, Channel<StoreChange>> _subscribers = new();
     private readonly Channel<Message> _blocked = Channel.CreateUnbounded<Message>();
     private readonly IReadOnlyList<string> _replyNumbers = ReplyNumberPool.From(options.Value);
@@ -135,6 +137,7 @@ internal sealed class MessageStore(TimeProvider time, IOptions<EmulatorOptions> 
             _released.Clear();
             _reportsTaken.Clear();
             _reports.Clear();
+            _replies.Clear();
         }
 
         Publish(StoreChange.Cleared);
@@ -187,6 +190,43 @@ internal sealed class MessageStore(TimeProvider time, IOptions<EmulatorOptions> 
         lock (_lock)
         {
             return _reports.TryGetValue(id, out var reports) ? [.. reports.OrderBy(report => report.At)] : [];
+        }
+    }
+
+    /// <summary>
+    /// The newest message sent to <paramref name="recipient"/> that shows <paramref name="replyNumber"/> as a number the
+    /// pool handed out, which is the one a reply to that number joins.
+    /// </summary>
+    public Message? NewestToReplyTo(string recipient, string replyNumber) =>
+        List(MessageState.Sent, to: recipient, channel: MessageChannel.Sms)
+            .Where(message => message.Sms is { Sender.IsReplyNumber: true })
+            .Where(message => string.Equals(message.Sms!.Sender.Display, replyNumber, StringComparison.Ordinal))
+            .FirstOrDefault();
+
+    public void AddReply(Reply reply)
+    {
+        lock (_lock)
+        {
+            if (_messages.Exists(message => string.Equals(message.Id, reply.MessageId, StringComparison.Ordinal)))
+            {
+                if (!_replies.TryGetValue(reply.MessageId, out var replies))
+                {
+                    replies = [];
+                    _replies[reply.MessageId] = replies;
+                }
+
+                replies.Add(reply);
+            }
+        }
+
+        Publish(StoreChange.Replied);
+    }
+
+    public IReadOnlyList<Reply> Replies(string id)
+    {
+        lock (_lock)
+        {
+            return _replies.TryGetValue(id, out var replies) ? [.. replies.OrderBy(reply => reply.ReceivedAt)] : [];
         }
     }
 
@@ -252,6 +292,7 @@ internal sealed class MessageStore(TimeProvider time, IOptions<EmulatorOptions> 
             _released.Remove(id);
             _reportsTaken.Remove(id);
             _reports.Remove(id);
+            _replies.Remove(id);
         }
     }
 
