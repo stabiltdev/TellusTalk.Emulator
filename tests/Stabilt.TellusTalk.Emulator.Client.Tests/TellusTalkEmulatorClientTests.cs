@@ -70,6 +70,21 @@ public sealed class TellusTalkEmulatorClientTests
     }
 
     [Fact]
+    public async Task A_reply_answered_without_JSON_throws_with_its_status()
+    {
+        using var handler = new HtmlAnswer(HttpStatusCode.BadGateway);
+        using var http = new HttpClient(handler, disposeHandler: false) { BaseAddress = new Uri("http://emulator.test/") };
+        using var client = new TellusTalkEmulatorClient(http);
+
+        var reply = () => client.ReplyAsync("+46701740605", "+46701740698", "JA", TestContext.Current.CancellationToken);
+
+        (await reply.Should().ThrowAsync<HttpRequestException>())
+            .Which.Should().Match<HttpRequestException>(exception =>
+                exception.StatusCode == HttpStatusCode.BadGateway
+                && exception.Message == "The emulator answered 502.");
+    }
+
+    [Fact]
     public async Task A_message_on_another_channel_cannot_be_replied_to()
     {
         await using var emulator = new EmulatorFactory();
@@ -80,5 +95,18 @@ public sealed class TellusTalkEmulatorClientTests
         var reply = () => client.ReplyAsync(message, "JA", TestContext.Current.CancellationToken);
 
         await reply.Should().ThrowAsync<ArgumentException>();
+    }
+
+    private sealed class HtmlAnswer(HttpStatusCode status) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = new HttpResponseMessage(status)
+            {
+                Content = new StringContent("<html>Bad gateway</html>", System.Text.Encoding.UTF8, "text/html"),
+            };
+
+            return Task.FromResult(response);
+        }
     }
 }

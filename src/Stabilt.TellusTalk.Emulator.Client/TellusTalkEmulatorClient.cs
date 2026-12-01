@@ -105,7 +105,15 @@ public sealed class TellusTalkEmulatorClient : IDisposable
         using var response = await _http.PostAsJsonAsync(new Uri("api/replies", UriKind.Relative), new { from, to, text }, ClientJson.Options, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            var error = await response.Content.ReadFromJsonAsync<ErrorBody>(ClientJson.Options, cancellationToken);
+            ErrorBody? error = null;
+            try
+            {
+                error = await response.Content.ReadFromJsonAsync<ErrorBody>(ClientJson.Options, cancellationToken);
+            }
+            catch (Exception exception) when (exception is JsonException or NotSupportedException)
+            {
+                // An answer that is not the emulator's JSON error, such as a proxy's page, still reports its status.
+            }
 
             throw new HttpRequestException(error?.Message ?? $"The emulator answered {(int)response.StatusCode}.", null, response.StatusCode);
         }
