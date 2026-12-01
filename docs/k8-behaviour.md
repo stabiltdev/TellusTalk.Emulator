@@ -59,6 +59,12 @@ from PTS's range for fiction, and no account is named.
   description of a 404, "The requested URL was not found on the server. If you entered the URL manually please check
   your spelling and try again." Both answers carried the headers of every other answer, and neither left a row in the
   admin's log.
+- **2026-12-01:** `HEAD /send/v1` without credentials → `401` with `Content-Type: text/html; charset=utf-8`, no
+  `WWW-Authenticate`, and a `Content-Length` of 220, as many bytes as the text of the `401` to a send without an
+  `Authorization` header.
+- **2026-12-01:** `HEAD /` without credentials → `404` with `Content-Type: text/html; charset=utf-8` and a
+  `Content-Length` of 120, as many bytes as Werkzeug's description of a 404. Both answers carried the headers of every
+  other answer.
 
 ### Requests K8 accepts that the specification forbids
 
@@ -451,8 +457,10 @@ is settled when someone observes the real thing.
   every object in the list's order, and answers the first object refused, catching nothing of the list.
 - Whether one object of a list holds back another as a duplicate; the emulator holds back an object that repeats
   another, as it holds back a number named twice in one send.
-- What K8 answers another method than `GET` and `POST` on `send/v1`, and a method or a path it does not serve without
-  credentials; the emulator answers every other method as `GET`, and a path as `send/v2`, credentials or not.
+- What K8 answers another method than `GET`, `HEAD` and `POST` on `send/v1`, `HEAD` there with credentials, and a
+  method or a path it does not serve without credentials beyond `HEAD /send/v1` and `HEAD /`; the emulator answers
+  every other method as `GET`, and a path as `send/v2`, credentials or not, so it answers `HEAD /send/v1` without
+  credentials `404` where K8 answered `401`.
 - What K8 answers when it fails for a reason of its own: the `4xx` and `5xx` a test arms, but for `401` and `404`, are
   plain text with the reason phrase, as the specification shows them.
 - Whether the `host` in K8's `401` for wrong credentials is the host the request was made to or always K8's own; the
