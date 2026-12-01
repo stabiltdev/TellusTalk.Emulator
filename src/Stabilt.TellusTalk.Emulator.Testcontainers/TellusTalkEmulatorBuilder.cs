@@ -18,6 +18,7 @@ public sealed class TellusTalkEmulatorBuilder : ContainerBuilder<TellusTalkEmula
 
     private const string Image = "ghcr.io/stabiltdev/tellustalk-emulator";
     private const string FailingNumbers = "Emulator__FailingNumbers";
+    private const string ReplyNumbers = "Emulator__ReplyNumbers";
 
     /// <summary>The package's own version without its build metadata: one release publishes the image and the package.</summary>
     private static readonly string ImageTag = typeof(TellusTalkEmulatorBuilder).Assembly
@@ -58,7 +59,28 @@ public sealed class TellusTalkEmulatorBuilder : ContainerBuilder<TellusTalkEmula
         return WithEnvironment("Emulator__SmsSender", sender.Setting);
     }
 
+    /// <summary>
+    /// Adds numbers TellusTalk hands out for replies, shown for <c>replysms</c>, in the order they are tried; each call
+    /// adds to the earlier ones.
+    /// </summary>
+    public TellusTalkEmulatorBuilder WithReplyNumbers(params string[] numbers)
+    {
+        ArgumentNullException.ThrowIfNull(numbers);
+
+        if (numbers.Length == 0)
+        {
+            return this;
+        }
+
+        var added = string.Join(", ", numbers);
+
+        return DockerResourceConfiguration.Environments?.TryGetValue(ReplyNumbers, out var earlier) == true && earlier.Length > 0
+            ? WithEnvironment(ReplyNumbers, $"{earlier}, {added}")
+            : WithEnvironment(ReplyNumbers, added);
+    }
+
     /// <summary>The number TellusTalk assigns for replies, shown for <c>replysms</c>.</summary>
+    [Obsolete("Use WithReplyNumbers, which takes the numbers TellusTalk hands out for replies in the order they are tried.")]
     public TellusTalkEmulatorBuilder WithReplyNumber(string number)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(number);
@@ -78,7 +100,7 @@ public sealed class TellusTalkEmulatorBuilder : ContainerBuilder<TellusTalkEmula
     }
 
     /// <summary>The sender the TellusTalk account is configured with, shown when a request sets none; a number stands in for two-way SMS.</summary>
-    [Obsolete("Use WithSmsSender with TellusTalkSmsSender.Text for a name, or TellusTalkSmsSender.ReplySms and WithReplyNumber for a two-way number.")]
+    [Obsolete("Use WithSmsSender with TellusTalkSmsSender.Text for a name, or TellusTalkSmsSender.ReplySms and WithReplyNumbers for a two-way number.")]
     public TellusTalkEmulatorBuilder WithAccountSender(string sender)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sender);

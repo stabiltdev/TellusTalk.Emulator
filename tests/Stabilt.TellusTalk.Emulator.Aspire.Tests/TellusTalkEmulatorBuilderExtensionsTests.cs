@@ -50,7 +50,7 @@ public sealed class TellusTalkEmulatorBuilderExtensionsTests
         var emulator = builder
             .AddTellusTalkEmulator("tellustalk")
             .WithSmsSender(TellusTalkSmsSender.Text("Acme"))
-            .WithReplyNumber("+46701740697")
+            .WithReplyNumbers("+46701740697", "+46701740696")
             .WithSmsMaxParts(3)
             .WithFailingNumbers("+46701740698", "+46701740699")
             .WithReportDelay(TimeSpan.FromSeconds(3))
@@ -62,7 +62,7 @@ public sealed class TellusTalkEmulatorBuilderExtensionsTests
 
         environment.Should().Contain([
             KeyValuePair.Create("Emulator__SmsSender", "text:Acme"),
-            KeyValuePair.Create("Emulator__ReplyNumber", "+46701740697"),
+            KeyValuePair.Create("Emulator__ReplyNumbers", "+46701740697, +46701740696"),
             KeyValuePair.Create("Emulator__SmsMaxParts", "3"),
             KeyValuePair.Create("Emulator__FailingNumbers", "+46701740698, +46701740699"),
             KeyValuePair.Create("Emulator__ReportDelaySeconds", "3"),
@@ -109,6 +109,38 @@ public sealed class TellusTalkEmulatorBuilderExtensionsTests
         var environment = await EnvironmentOf(emulator);
 
         environment.Should().Contain(KeyValuePair.Create("Emulator__AccountSender", "Acme"));
+    }
+
+    [Fact]
+    public async Task Reply_numbers_add_to_the_ones_set_before()
+    {
+        var emulator = DistributedApplication
+            .CreateBuilder()
+            .AddTellusTalkEmulator("tellustalk")
+            .WithReplyNumbers("+46701740697")
+            .WithReplyNumbers("+46701740696")
+            .Resource;
+
+        var environment = await EnvironmentOf(emulator);
+
+        environment.Should().Contain(KeyValuePair.Create("Emulator__ReplyNumbers", "+46701740697, +46701740696"));
+    }
+
+    [Fact]
+    public async Task The_obsolete_reply_number_is_written_as_its_setting()
+    {
+        var builder = DistributedApplication
+            .CreateBuilder()
+            .AddTellusTalkEmulator("tellustalk");
+
+        // The alias is kept for existing configurations, so it is called here although it is obsolete.
+#pragma warning disable CS0618
+        var emulator = builder.WithReplyNumber("+46701740697").Resource;
+#pragma warning restore CS0618
+
+        var environment = await EnvironmentOf(emulator);
+
+        environment.Should().Contain(KeyValuePair.Create("Emulator__ReplyNumber", "+46701740697"));
     }
 
     [Theory]

@@ -5,7 +5,7 @@ public sealed class TellusTalkSmsSender
 {
     private TellusTalkSmsSender(string setting) => Setting = setting;
 
-    /// <summary>The reply number TellusTalk assigns, set with <c>WithReplyNumber</c>.</summary>
+    /// <summary>The reply number TellusTalk assigns, set with <c>WithReplyNumbers</c>.</summary>
     public static TellusTalkSmsSender ReplySms { get; } = new("replysms");
 
     /// <summary>The send's subject field, which shows the reply number when the request sets none.</summary>

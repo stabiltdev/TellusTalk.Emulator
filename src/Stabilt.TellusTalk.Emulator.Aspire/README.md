@@ -22,7 +22,8 @@ TellusTalk client a user name and password; the emulator takes any. The dashboar
 | Method | Sets |
 |---|---|
 | `WithSmsSender(sender)` | The user's Sender setting, shown when a request sets none: `TellusTalkSmsSender.Text(name)`, `.Number(number)`, `.ReplySms` or `.Subject` |
-| `WithReplyNumber(number)` | The number TellusTalk assigns for replies, shown for `replysms` |
+| `WithReplyNumbers(numbers)` | Adds numbers TellusTalk hands out for replies, tried in order; each call adds to the earlier ones |
+| `WithReplyNumber(number)` | Obsolete: use `WithReplyNumbers` |
 | `WithSmsMaxParts(maxParts)` | The user's Max number of parts, which cuts a text sent without `sms_max_parts`; 8 by default |
 | `WithAccountSender(sender)` | Obsolete; use `WithSmsSender` |
 | `WithFailingNumbers(numbers)` | Adds numbers whose delivery reports say the operator could not deliver; each call adds to the earlier ones |

@@ -69,7 +69,7 @@ public sealed class TellusTalkEmulatorBuilderTests
     public async Task Replysms_shows_the_reply_number()
     {
         await using var emulator = LocalImage.Builder()
-            .WithReplyNumber("+46701740697")
+            .WithReplyNumbers("+46701740697")
             .Build();
         await emulator.StartAsync(TestContext.Current.CancellationToken);
         using var client = Client(emulator);
@@ -78,6 +78,29 @@ public sealed class TellusTalkEmulatorBuilderTests
 
         var message = await OnlyMessage(client);
         message.GetProperty("sender").GetProperty("shown").GetString().Should().Be("+46701740697");
+    }
+
+    [Fact]
+    public async Task Reply_numbers_add_to_the_ones_set_before()
+    {
+        await using var emulator = LocalImage.Builder()
+            .WithReplyNumbers("+46701740697")
+            .WithReplyNumbers("+46701740696")
+            .Build();
+        await emulator.StartAsync(TestContext.Current.CancellationToken);
+        using var first = Client(emulator, "first:secret");
+        using var second = Client(emulator, "second:secret");
+
+        await Send(first, """{"to": "sms:+46701740605", "text": "Your first code is 482913"}""");
+        await Send(second, """{"to": "sms:+46701740605", "text": "Your second code is 731904"}""");
+
+        var list = await first.GetFromJsonAsync<JsonElement>(new Uri("api/messages", UriKind.Relative), TestContext.Current.CancellationToken);
+        var shown = list
+            .GetProperty("messages")
+            .EnumerateArray()
+            .Select(message => message.GetProperty("sender").GetProperty("shown").GetString())
+            .ToList();
+        shown.Should().BeEquivalentTo(["+46701740697", "+46701740696"]);
     }
 
     [Fact]
@@ -177,10 +200,10 @@ public sealed class TellusTalkEmulatorBuilderTests
         sent.GetProperty("total").GetInt32().Should().Be(2);
     }
 
-    private static HttpClient Client(TellusTalkEmulatorContainer emulator)
+    private static HttpClient Client(TellusTalkEmulatorContainer emulator, string credentials = "tester:secret")
     {
         var client = new HttpClient { BaseAddress = new Uri(emulator.GetBaseAddress()) };
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String("tester:secret"u8));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials)));
 
         return client;
     }
