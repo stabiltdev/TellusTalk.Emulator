@@ -449,8 +449,9 @@ TellusTalk does with such an address has not been observed.
 `to` matches a message's `to` as given, on any channel. A `+` in it is sent as `%2B`: one left unescaped arrives as a
 space, and the query finds nothing. `q` searches the address, the text, an SMS's sender and another channel's subject.
 
-A `400`, `404` or `415` from the read API carries `{"message": "…"}`, saying what is wrong; that includes a body that is
-missing, is not JSON, or is not the JSON the endpoint takes.
+A `400` or `415` from the read API carries `{"message": "…"}`, saying what is wrong; that includes a body that is
+missing, is not JSON, or is not the JSON the endpoint takes. So does the `404` of `POST /api/replies`; any other `404`
+has no body.
 
 A message:
 
