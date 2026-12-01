@@ -77,7 +77,7 @@ internal static class SenderResolver
         : new(SenderName.Shown(text), SenderKind.Name, source, fromAccount);
 
     private static ShownSender ReplyNumber(SenderSettings settings, string source) =>
-        Shown(settings.ReplyNumber, source, fromAccount: true);
+        Shown(settings.ReplyNumber, source, fromAccount: true) with { IsReplyNumber = true };
 
     private static ShownSender Shown(string shown, string source, bool fromAccount) =>
         new(shown, PhoneNumbers.IsPlusDigits(shown) ? SenderKind.Number : SenderKind.Name, source, fromAccount);

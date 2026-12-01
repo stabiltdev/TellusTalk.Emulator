@@ -122,6 +122,27 @@ public sealed class ReadApiTests
     }
 
     [Fact]
+    public async Task A_second_user_sending_to_the_same_number_is_shown_the_next_reply_number()
+    {
+        await using var emulator = new EmulatorFactory();
+        emulator.Settings["Emulator:ReplyNumbers"] = "+46701740698, +46701740697";
+        var tester = await Send(emulator, """{"to":"sms:+46701740605","text":"Your code is 482913"}""");
+        var other = await Send(emulator, """{"to":"sms:+46701740605","text":"Your code is 551204"}""", user: "other");
+
+        using var testers = await Get(emulator, $"/api/messages/{tester}");
+        using var others = await Get(emulator, $"/api/messages/{other}");
+
+        var testersSender = testers.RootElement.GetProperty("sender");
+        testersSender.GetProperty("shown").GetString().Should().Be("+46701740698");
+        testersSender.GetProperty("kind").GetString().Should().Be("number");
+        testersSender.GetProperty("fromAccount").GetBoolean().Should().BeTrue();
+        var othersSender = others.RootElement.GetProperty("sender");
+        othersSender.GetProperty("shown").GetString().Should().Be("+46701740697");
+        othersSender.GetProperty("kind").GetString().Should().Be("number");
+        othersSender.GetProperty("fromAccount").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task A_scheduled_state_Unicode_a_number_sender_and_e_mail_and_SMS_addresses_are_written_in_lower_case()
     {
         await using var emulator = new EmulatorFactory();
@@ -674,9 +695,9 @@ public sealed class ReadApiTests
         return list.RootElement.GetProperty("messages")[0].Clone();
     }
 
-    private static async Task<string> Send(EmulatorFactory emulator, string json)
+    private static async Task<string> Send(EmulatorFactory emulator, string json, string user = "tester")
     {
-        using var response = await emulator.Send(json);
+        using var response = await emulator.Send(json, user);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         using var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 

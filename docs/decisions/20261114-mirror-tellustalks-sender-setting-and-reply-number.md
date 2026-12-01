@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [ADR 20261201-mirror-tellustalks-sender-setting-and-hand-out-reply-numbers-from-a-pool](20261201-mirror-tellustalks-sender-setting-and-hand-out-reply-numbers-from-a-pool.md)
 date: 2026-11-14
 deciders: [Peter Hedberg]
 ---

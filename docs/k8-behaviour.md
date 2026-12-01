@@ -424,6 +424,12 @@ is settled when someone observes the real thing.
   accepts an empty id and refuses any character but ASCII letters and digits, `å` included.
 - Whether a `billing_id` that is no string, such as `true` or a list, is accepted as `123` was; the emulator accepts it.
 - What a short code as the user's Sender shows; the emulator has no setting for it (issue #35).
+- Whether a message shown with a name holds a reply number for its user and recipient, as one shown with the reply
+  number does; the emulator gives it none.
+- What K8 does when every number of its pool is held by other users for a recipient; the emulator shows the pool's
+  first, shared.
+- Whether K8 keeps a user's reply number for a recipient for good; the emulator keeps it as long as it holds a message
+  between them that shows it, so a pair starts over once its messages are deleted or dropped by the retention limit.
 - What a report's `text` is for an empty `subject`; the emulator takes it as no subject.
 - What else TellusTalk refuses, apart from a missing `Authorization`, the sender fields and the fields above, and with
   what text.
