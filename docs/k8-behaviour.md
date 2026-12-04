@@ -358,6 +358,65 @@ for the sender fields.
   `"input":"<Excluded bytes:len=71>"`. So K8 did not read the body as JSON.
 - **2026-11-29:** the validator's refusals → no row in the admin's log.
 
+### XML bodies
+
+- **2026-11-29:** `<root>` holding `to`, `text` and `report_to` as elements, as `application/xml` → `200` with
+  `Content-Type: application/xml`, no charset, and
+  `<root><job_id>…</job_id><job_uuid>…</job_uuid><log_uuid>…</log_uuid><job_size>1</job_size></root>`: no declaration,
+  and the fields of a JSON answer in their order. The SMS went out and was reported as a JSON send is, with the JSON
+  report its `report_to` asked for.
+- **2026-12-04:** `application/xml; charset=utf-8` and `text/xml` → each read as XML and answered as
+  `application/xml`.
+- **2026-12-04:** a root element named `send` → read as `root` is.
+- **2026-12-04:** `<to>` twice and `<report_to>` twice → two recipients, answered with `job_size` `2` and without
+  `log_uuid`, and each reported to both addresses. `<text>` twice → `400` with `key: text is of type list expected
+  (str)`. So a repeated element is read as a list.
+- **2026-12-04:** `echo` holding `<probe>WX4</probe><n>1</n><flag>true</flag><none/><list>a</list><list>b</list>` → a
+  report whose `echo` was `{"probe": "WX4", "n": "1", "flag": "true", "none": "", "list": ["a", "b"]}`: each value a
+  string, an empty element `""`, a repeated element a list. `echo` holding text alone → that text.
+- **2026-12-04:** UTF-8 without a declaration, `<text>` holding spaces before and after, `&amp;` and a line break → a
+  report whose `text` had no spaces around it, `&`, and the line break.
+- **2026-12-04:** ISO-8859-1 under `<?xml version="1.0" encoding="ISO-8859-1"?>`, indented, with
+  `<![CDATA[Probe WX2: åäö & <b>CDATA</b>]]>` as the text → a report whose `text` was `Probe WX2: åäö & <b>CDATA</b>`.
+- **2026-12-04:** `<sms_max_parts>1</sms_max_parts>` beside 261 GSM characters → a report whose `text` was the first
+  160 and `quantity` `1`, so the string was read as a count.
+- **2026-12-04:** `<sms_header/>`, and `<text lang="sv">` → each accepted.
+- **2026-12-04:** XML without `text` → `400` with `key: text is missing or empty`, as for JSON.
+- **2026-12-04:** XML without its closing tag → `500` with `Content-Type: text/html; charset=utf-8` and
+  `no element found: line 1, column 84`, the error of Python's expat parser, at the column where the body ended.
+- **2026-12-04:** a number K8 blocks beside another recipient, and `report_to` `not an address` →
+  `<root><job_id>…</job_id><job_uuid>…</job_uuid><invalid_report_to><address>not an address</address><error>Unknown Address Type</error></invalid_report_to><invalid_recipients><address>sms:+4670174067X</address><error>Number Not Numeric</error></invalid_recipients><job_size>2</job_size></root>`:
+  a list of one object as one element holding the object's fields.
+
+So K8 does not read XML as the Python library xmltodict does, which reads an empty element as `null` and an attribute
+into the element's value.
+
+### Form bodies
+
+- **2026-11-29:** `to`, `text` and `report_to` as `application/x-www-form-urlencoded` → `200` with that type, no
+  charset, and `job_id=…&job_size=1&job_uuid=…&log_uuid=…`, the names in alphabetical order. The SMS went out and was
+  reported as a JSON send is.
+- **2026-12-04:** `to` twice and `report_to` twice → two recipients, each reported to both addresses. `text` twice →
+  `400` with `key: text is of type list expected (str)`.
+- **2026-12-04:** `echo_probe=WF2&echo_n=1` → a report whose `echo` was `{"probe": "WF2", "n": "1"}`;
+  `echo={"probe": "WF3"}`, percent-escaped → `echo` as that text, a string.
+- **2026-12-04:** `sms_max_parts=1` beside 261 GSM characters → a report whose `text` was the first 160 and `quantity`
+  `1`.
+- **2026-12-04:** `%C3%A5%C3%A4%C3%B6`, `%2B` and `+` in the text → `åäö`, a plus and a space.
+- **2026-12-04:** `sms_header=` with no value → accepted; no `text` → `400` with `key: text is missing or empty`.
+- **2026-12-04:** a number K8 blocks beside another recipient, and `report_to=not+an+address` →
+  `invalid_recipients=%7B%22address%22%3A+%22sms%3A%2B4670174067X%22%2C+%22error%22%3A+%22Number+Not+Numeric%22%7D&invalid_report_to=%7B%22address%22%3A+%22not+an+address%22%2C+%22error%22%3A+%22Unknown+Address+Type%22%7D&job_id=…&job_size=2&job_uuid=…`:
+  each object of a list as `json.dumps` writes it.
+
+### Answers to XML and form bodies
+
+- **2026-12-04:** a JSON body with `Accept: application/xml` → the answer in XML; an XML body with
+  `Accept: application/json` → the answer in JSON. A request without `Accept` was answered in its body's format.
+- **2026-12-04:** the refusals of XML and form bodies, `400` and `500` alike → `Content-Type: text/html;
+  charset=utf-8`, as for JSON. Every answer carried the headers of every other answer.
+- **2026-12-04:** the refusals of two `text` and of no `text`, in XML and as a form → a row each in the admin's log,
+  Blocked (1), with the refusal's text as `failed_reason`; the `500` of XML without its closing tag left none.
+
 ### Duplicates
 
 Observed with fresh test users sending to numbers from PTS's range for fiction, each with `report_to` on a local
