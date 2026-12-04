@@ -662,13 +662,52 @@ public sealed class SendRequestReaderTests
                 "'sms_flash' should be true or false; TellusTalk accepts the request, but how it reads the value is unknown.");
     }
 
-    [Fact]
-    public void A_string_where_the_schema_says_number_is_read_as_absent_with_a_warning()
+    [Theory]
+    [InlineData("\"3\"", 3)]
+    [InlineData("\" 3 \"", 3)]
+    [InlineData("\"+3\"", 3)]
+    public void A_whole_number_written_as_a_string_in_sms_max_parts_counts(string value, int count)
     {
-        var request = Accepted("""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":"3"}""");
+        Accepted($$"""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":{{value}}}""").MaxParts.Should().Be(count);
+    }
+
+    [Theory]
+    [InlineData("\"\"")]
+    [InlineData("\"3.0\"")]
+    [InlineData("\"three\"")]
+    public void A_string_in_sms_max_parts_that_is_no_whole_number_does_not_count(string value)
+    {
+        var request = Accepted($$"""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":{{value}}}""");
 
         request.MaxParts.Should().BeNull();
-        request.Warnings.Should().ContainSingle().Which.Code.Should().Be(WarningCodes.WrongJsonType);
+        request.Warnings.Should().ContainSingle().Which.Should().Be(new Warning(
+            WarningCodes.WrongJsonType,
+            "sms_max_parts",
+            "'sms_max_parts' should be a number; TellusTalk accepts the request, " +
+            "but how it reads the value is unknown."));
+    }
+
+    [Fact]
+    public void A_whole_number_written_as_a_string_in_sms_max_parts_is_warned_about_with_how_the_emulator_reads_it()
+    {
+        Accepted("""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":"3"}""")
+            .Warnings.Should().ContainSingle().Which.Should().Be(new Warning(
+                WarningCodes.WrongJsonType,
+                "sms_max_parts",
+                "'sms_max_parts' should be a number; the emulator reads the string \"3\" as 3, " +
+                "as TellusTalk was seen to read one in an XML body."));
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("\"true\"", true)]
+    [InlineData("\"false\"", false)]
+    [InlineData("\"True\"", false)]
+    [InlineData("1", false)]
+    public void Single_thread_is_read_from_true_and_the_string_true(string value, bool singleThread)
+    {
+        Accepted($$"""{"to":"sms:+46701740605","text":"Hej","sms_single_thread":{{value}}}""")
+            .SingleThread.Should().Be(singleThread);
     }
 
     [Theory]

@@ -482,6 +482,12 @@ is settled when someone observes the real thing.
   `sms_header`, a decimal or a boolean in `report_to` and `reply_to`, and in the counts any value but `null`, `"2"` and
   `"60"`. The emulator refuses every type but a string in `text` and `sms_header`, every value but a string, a list or
   an object in `to`, `report_to` and `reply_to`, and only `null` in the counts.
+- What K8 does with a whole number written as a string in a JSON body's `sms_max_parts`, which it accepts; the emulator
+  counts it, as K8 counted one in an XML body.
+- What K8 does with an `sms_max_parts` or `sms_validity_time` string that is empty or no whole number, such as an XML
+  body's `<sms_max_parts/>`; the emulator takes it without a count, and refuses only `null`.
+- Whether K8 reads `"true"` in `sms_single_thread` as true; the emulator does, as K8 sent `"true"` in `sms_flash` as
+  flash.
 - Whether the refusals and server errors of 2026-11-17 carry the headers of every other answer; the emulator gives
   them those headers, as K8's sender refusals were seen to carry them.
 - Whether `sms_format` stands in for an `sms_character_set` that is `null`, as it does for one that is absent; the

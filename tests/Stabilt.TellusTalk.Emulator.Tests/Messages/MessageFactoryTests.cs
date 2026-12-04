@@ -211,6 +211,17 @@ public sealed class MessageFactoryTests
     }
 
     [Fact]
+    public void A_whole_number_written_as_a_string_in_sms_max_parts_cuts_the_text()
+    {
+        var message = Create(Json(new { to = "sms:+46701740605", text = Welcome, sms_max_parts = "1" }))
+            .Messages.Single();
+
+        message.Text.Should().Be(Welcome[..160]);
+        message.Sms!.Parts.Count.Should().Be(1);
+        message.Warnings.Should().Contain(warning => warning.Code == WarningCodes.MaxPartsExceeded);
+    }
+
+    [Fact]
     public void Binary_content_needing_more_parts_than_allowed_is_kept_whole_with_a_warning()
     {
         var content = string.Concat(Enumerable.Repeat("41", 141));
