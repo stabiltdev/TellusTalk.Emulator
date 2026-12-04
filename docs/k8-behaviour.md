@@ -486,6 +486,9 @@ is settled when someone observes the real thing.
   emulator writes what Python's `urlencode` and `json.dumps` would: an object or a list as `json.dumps` writes it, with
   characters outside ASCII as `\uXXXX` escapes, any other value as Python's `str()`, and every character of the form
   outside letters, digits and `_.-~` percent-escaped as UTF-8.
+- How K8 writes in a JSON report or reply a number in `echo` such as `1.50` or `1e3`, and a key given twice; the
+  emulator writes what Python's `json.dumps` writes of what Python's `json` reads: `1.5`, `1000.0`, and a repeated key's
+  last value at its first place.
 - Whether K8 matches a report address's `content_type` regardless of case, and what it does with one it does not
   write, such as `text/xml`; the emulator matches regardless of case, and records any other as not sent.
 - Whether a receiver's status other than `200`, `201`, `202`, `204`, `401` and `500` fails a report, such as `203`; the

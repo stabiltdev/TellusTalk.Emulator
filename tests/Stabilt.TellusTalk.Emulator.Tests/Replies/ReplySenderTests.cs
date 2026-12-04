@@ -42,6 +42,18 @@ public sealed class ReplySenderTests
     }
 
     [Fact]
+    public async Task A_JSON_reply_is_written_as_Pythons_json_dumps_writes_it()
+    {
+        await using var emulator = new EmulatorFactory();
+        await Sent(emulator, """{"to":"sms:+46701740605","text":"Svara JA","reply_to":"https://example.se/replies"}""");
+
+        await Reply(emulator, "Ja tack åäö");
+
+        emulator.Reports.Received.Should().ContainSingle().Which.Body.Should().StartWith(
+            "{\"html\": \"Ja tack \\u00e5\\u00e4\\u00f6\", \"subject\": \"\", \"to_address\": \"user_id:tester\", \"from_name\": \"\", \"from_address\": \"sms:+46701740605\", ");
+    }
+
+    [Fact]
     public async Task A_reply_joins_the_newest_message_its_sender_got_from_that_reply_number()
     {
         await using var emulator = new EmulatorFactory();
