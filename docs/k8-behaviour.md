@@ -395,6 +395,28 @@ for the sender fields.
 So K8 does not read XML as the Python library xmltodict does, which reads an empty element as `null` and an attribute
 into the element's value.
 
+### Encodings of XML bodies
+
+Each body held `<to>` and `<text>` and went as `application/xml`; each declaration was
+`<?xml version="1.0" encoding="…"?>` with nothing before it. Each refusal was `500` with `Content-Type: text/html;
+charset=utf-8` and its text alone as the body.
+
+- **2026-12-04:** windows-1252 under `encoding="windows-1252"`, with `€` as the byte `80` and `åäö` in the text →
+  taken, its `text` read as `€ and åäö`. The same bytes under `encoding="cp1252"`, and ISO-8859-15 with `€` as `A4`
+  under `encoding="ISO-8859-15"` → each taken.
+- **2026-12-04:** UTF-16LE with a byte order mark under `encoding="UTF-16"` → taken, its `text` read as written.
+  UTF-16LE without a byte order mark or a declaration → taken.
+- **2026-12-04:** UTF-8 under `encoding="utf-32"` → `multi-byte encodings are not supported`, with no line or column.
+- **2026-12-04:** UTF-8 under `encoding="ucs-4"` → `unknown encoding: ucs-4`, and under
+  `encoding="x-no-such-encoding"` → `unknown encoding: x-no-such-encoding`, each with no line or column.
+- **2026-12-04:** UTF-8 under `encoding="UTF-16"` → `encoding specified in XML declaration is incorrect: line 1, column
+  30`, the column where `UTF-16` begins inside its quotes.
+- **2026-12-04:** UTF-32LE with a byte order mark under `encoding="UTF-32"`, and UTF-32LE without a byte order mark or
+  a declaration → `not well-formed (invalid token): line 1, column 1` both times.
+- **2026-12-04:** UTF-8 without a declaration, `<root><text>åäöåäö</text>&</root>` → `not well-formed (invalid token):
+  line 1, column 26`. Counted from 0, the `&` is character 25 and byte 31, and the `<` after it character 26 and byte
+  32, so expat counts columns in characters and names the character after a bare `&`.
+
 ### Form bodies
 
 - **2026-11-29:** `to`, `text` and `report_to` as `application/x-www-form-urlencoded` → `200` with that type, no
