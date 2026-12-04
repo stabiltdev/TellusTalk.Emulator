@@ -289,6 +289,27 @@ public sealed class SendEndpointTests
     }
 
     [Fact]
+    public async Task A_JSON_list_64_levels_deep_is_refused_with_each_input_as_sent()
+    {
+        await using var emulator = new EmulatorFactory();
+        var deep = new string('[', 63) + new string(']', 63);
+
+        using var response = await emulator.Send($"[1,{deep}]");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/json");
+        using var errors = JsonDocument.Parse(await Body(response), new JsonDocumentOptions { MaxDepth = 128 });
+        errors.RootElement
+            .EnumerateArray()
+            .Select(error => error.GetProperty("loc").GetRawText())
+            .Should().Equal("""["dict[any,any]"]""", """["list[dict[any,any]]",0]""", """["list[dict[any,any]]",1]""");
+        errors.RootElement
+            .EnumerateArray()
+            .Select(error => error.GetProperty("input").GetRawText())
+            .Should().Equal($"[1,{deep}]", "1", deep);
+    }
+
+    [Fact]
     public async Task A_JSON_content_type_with_a_charset_is_accepted()
     {
         await using var emulator = new EmulatorFactory();

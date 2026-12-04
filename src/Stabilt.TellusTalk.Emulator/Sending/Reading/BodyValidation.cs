@@ -18,6 +18,9 @@ internal static class BodyValidation
     private static readonly JsonSerializerOptions Options = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+
+        // The errors' list and an error hold the body as an input: two levels deeper than the body.
+        MaxDepth = SendRequestReader.MaxDepth + 2,
     };
 
     /// <summary>The errors, or null for an object or a list of objects only, which K8 takes.</summary>
