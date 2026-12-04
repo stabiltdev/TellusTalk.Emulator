@@ -323,6 +323,9 @@ for the sender fields.
   Expected (list,dict,str)` and `... <class 'int'>. Expected (list,dict,str)`; `reply_to` alike, named `reply_to`.
 - **2026-11-17:** `sms_validity_time: null` and `sms_max_parts: null` → `Invalid sms_validity_time not an int: None` and
   `Invalid sms_max_parts not an int: None`.
+- **2026-12-04:** `sms_max_parts` that is `"abc"` or `[1]`, and `sms_validity_time: "1.0"` → `Invalid sms_max_parts not
+  an int: abc`, `... [1]` and `Invalid sms_validity_time not an int: 1.0`; `sms_max_parts` of `1.5`, and of `true` →
+  accepted.
 - **2026-11-17:** `sms_header` that is `null` or `123` → `Invalid sms_header not a string: None` and `... 123`.
 - **2026-11-17:** `sms_character_set: 1`, and `sms_format: 1` without `sms_character_set` → `Invalid sms_character_set
   not a string: 1` both times.
@@ -380,6 +383,11 @@ for the sender fields.
   `<![CDATA[Probe WX2: åäö & <b>CDATA</b>]]>` as the text → a report whose `text` was `Probe WX2: åäö & <b>CDATA</b>`.
 - **2026-12-04:** `<sms_max_parts>1</sms_max_parts>` beside 261 GSM characters → a report whose `text` was the first
   160 and `quantity` `1`, so the string was read as a count.
+- **2026-12-04:** `<sms_max_parts>abc</sms_max_parts>`, `<sms_max_parts>1.0</sms_max_parts>` and
+  `<sms_validity_time>abc</sms_validity_time>` → `400` with `Invalid sms_max_parts not an int: abc`, `... 1.0` and
+  `Invalid sms_validity_time not an int: abc`. Of the three, only `"sms_max_parts": "abc"` was also sent as JSON, and
+  K8 answered it alike.
+- **2026-12-04:** `<sms_flash>yes</sms_flash>`, and `<sms_single_thread>yes</sms_single_thread>` → each accepted.
 - **2026-12-04:** `<sms_header/>`, and `<text lang="sv">` → each accepted.
 - **2026-12-04:** `<root xmlns="urn:probe">` with `to` and `text` in that namespace → accepted, so a field in a
   default namespace is named by its element's local name. `<x:to>` without a declaration of `x` → `500` with
