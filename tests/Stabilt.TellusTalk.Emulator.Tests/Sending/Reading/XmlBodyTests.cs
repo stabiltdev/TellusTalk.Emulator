@@ -190,7 +190,10 @@ public sealed class XmlBodyTests
     [InlineData("u8")]
     [InlineData("utf")]
     [InlineData("cp65001")]
-    [InlineData("unicode-1-1-utf-8")]
+    [InlineData("utf8_ucs2")]
+    [InlineData("Utf_8")]
+    [InlineData("UTF8")]
+    [InlineData("utf-8-sig")]
     public void A_UTF_8_name_other_than_expats_own_reads_ASCII(string declared)
     {
         var converted = Converted(Declaring(declared, "Hej"u8.ToArray()));
@@ -198,12 +201,22 @@ public sealed class XmlBodyTests
         converted.Fields.GetProperty("text").GetString().Should().Be("Hej");
     }
 
-    [Fact]
-    public void A_UTF_8_name_other_than_expats_own_refuses_a_byte_outside_ASCII_where_it_stands()
+    [Theory]
+    [InlineData("<?xml version=\"1.0\" encoding=\"utf8\"?><text>å</text>", 43)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"utf-8-sig\"?><r>åäö</r>", 45)]
+    public void A_UTF_8_name_other_than_expats_own_refuses_a_byte_outside_ASCII_where_it_stands(
+        string xml,
+        int column)
     {
-        var result = XmlBody.Convert(Encoding.UTF8.GetBytes("<?xml version=\"1.0\" encoding=\"utf8\"?><text>å</text>"));
+        Error(xml).Should().Be($"not well-formed (invalid token): line 1, column {column}");
+    }
 
-        result.Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 43"));
+    [Fact]
+    public void A_body_in_ASCII_under_utf_8_sig_is_read()
+    {
+        var result = XmlBody.Convert("<?xml version=\"1.0\" encoding=\"utf-8-sig\"?><r>abc</r>"u8.ToArray());
+
+        result.Should().BeOfType<ConvertedXml>();
     }
 
     [Fact]
@@ -433,7 +446,11 @@ public sealed class XmlBodyTests
     [InlineData("u32")]
     [InlineData("utf16")]
     [InlineData("u16")]
-    [InlineData("unicode")]
+    [InlineData("utf_16_be")]
+    [InlineData("utf-16-le")]
+    [InlineData("utf-7")]
+    [InlineData("utf7")]
+    [InlineData("unicode-1-1-utf-7")]
     [InlineData("shift_jis")]
     [InlineData("gbk")]
     public void A_name_of_more_than_one_byte_per_character_is_refused_as_multi_byte(string declared)
@@ -448,7 +465,9 @@ public sealed class XmlBodyTests
     [InlineData("ucs-4")]
     [InlineData("UCS-4")]
     [InlineData("mac-cyrillic")]
-    [InlineData("utf-7")]
+    [InlineData("unicode")]
+    [InlineData("unicode-1-1-utf-8")]
+    [InlineData("ucs-2")]
     public void A_name_without_a_codec_is_an_unknown_encoding_by_its_name_as_written(string declared)
     {
         var result = XmlBody.Convert(Encoding.UTF8.GetBytes(Declaring(declared, "Probe")));

@@ -41,18 +41,35 @@ internal static partial class XmlBody
     /// <summary>.NET's names for a few of Python's that neither the name as written nor Python's form finds.</summary>
     private static readonly Dictionary<string, string> DotNetNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["latin-1"] = "latin1",
+        ["latin_1"] = "latin1",
         ["latin"] = "latin1",
-        ["mac-roman"] = "macintosh",
+        ["mac_roman"] = "macintosh",
         ["macroman"] = "macintosh",
-        ["utf8"] = "utf-8",
-        ["u8"] = "utf-8",
-        ["utf"] = "utf-8",
-        ["cp65001"] = "utf-8",
-        ["utf16"] = "utf-16",
-        ["u16"] = "utf-16",
-        ["utf32"] = "utf-32",
-        ["u32"] = "utf-32",
+    };
+
+    /// <summary>
+    /// Python's names for its UTF-8 codecs, with and without a signature, which decode the 256 byte values to ASCII's
+    /// characters and a replacement for each byte from <c>80</c> up, in the form Python looks a name up in.
+    /// </summary>
+    private static readonly HashSet<string> PythonsUtf8Names = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "utf_8", "cp65001", "u8", "utf", "utf8", "utf8_ucs2", "utf8_ucs4",
+        "utf_8_sig",
+    };
+
+    /// <summary>
+    /// Python's names for its codecs of UTF-16, UTF-32 and UTF-7, which decode the 256 byte values to other than 256
+    /// characters, in the form Python looks a name up in.
+    /// </summary>
+    private static readonly HashSet<string> PythonsMultiByteNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "utf_16", "u16", "utf16",
+        "utf_16_be", "unicodebigunmarked", "utf_16be",
+        "utf_16_le", "unicodelittleunmarked", "utf_16le",
+        "utf_32", "u32", "utf32",
+        "utf_32_be", "utf_32be",
+        "utf_32_le", "utf_32le",
+        "utf_7", "u7", "unicode_1_1_utf_7", "utf7",
     };
 
     private static readonly byte[] EveryByte = Enumerable
@@ -94,7 +111,13 @@ internal static partial class XmlBody
                 : AtName(IncorrectEncoding, text, name.Index, marked);
         }
 
-        return Table(name.Value) switch
+        var python = PythonsForm(name.Value);
+        if (PythonsMultiByteNames.Contains(python))
+        {
+            return new MalformedXml(MultiByteEncodings);
+        }
+
+        return Table(name.Value, python) switch
         {
             null => new MalformedXml($"{UnknownEncoding}: {name.Value}"),
             { Length: not 256 } => new MalformedXml(MultiByteEncodings),
@@ -177,12 +200,19 @@ internal static partial class XmlBody
     }
 
     /// <summary>
-    /// The 256 byte values as the codec of the name decodes them, each a character where the codec gives one per byte,
-    /// or null when no codec has the name.
+    /// The 256 byte values as Python's codec of the name decodes them, each a character where the codec gives one per
+    /// byte, or null when Python has no codec of the name. Python's lists hold every name it has for its Unicode
+    /// codecs, so a name .NET gives one of its Unicode encodings for, such as <c>unicode</c>, is not one of Python's.
     /// </summary>
-    private static string? Table(string name)
+    private static string? Table(string name, string python)
     {
-        if (Codec(name) is not { } codec)
+        if (PythonsUtf8Names.Contains(python))
+        {
+            return Decode(EveryByte, 0, Encoding.UTF8);
+        }
+
+        var codec = Codec(name, python);
+        if (codec is null or UTF8Encoding or UnicodeEncoding or UTF32Encoding)
         {
             return null;
         }
@@ -197,21 +227,24 @@ internal static partial class XmlBody
     }
 
     /// <summary>
-    /// Python finds a codec by the name in lower case, each run of characters other than letters, digits and dots
-    /// written as one <c>_</c>. .NET, which ignores case, is asked for the name as written, then for Python's form with
-    /// <c>-</c> for <c>_</c>, then for its own spelling of that form where it differs: a few names, such as
-    /// <c>latin-1</c>, <c>utf8</c> and <c>mac-roman</c>, <c>iso8859-</c> as <c>iso-8859-</c>, and <c>cp</c> as
-    /// <c>windows-</c> or <c>ibm</c>.
+    /// The name as Python looks it up, each run of <c>-</c> and <c>_</c>, the only characters in an encoding's name
+    /// other than letters, digits and dots, written as one <c>_</c>. Python also writes it in lower case, where the
+    /// emulator matches it without regard to case.
     /// </summary>
-    private static Encoding? Codec(string name)
-    {
-        var python = string.Join('-', name.Split(['-', '_'], StringSplitOptions.RemoveEmptyEntries));
+    private static string PythonsForm(string name) =>
+        string.Join('_', name.Split(['-', '_'], StringSplitOptions.RemoveEmptyEntries));
 
-        return new[] { name, python }
+    /// <summary>
+    /// .NET stands in for Python's codec of the name. It is asked, without regard to case, for the name as written,
+    /// then for Python's form of it with <c>-</c> for <c>_</c>, then for its own spelling of that form where it
+    /// differs: a few names, such as <c>latin_1</c> and <c>mac_roman</c>, <c>iso8859_</c> as <c>iso-8859-</c>, and
+    /// <c>cp</c> as <c>windows-</c> or <c>ibm</c>.
+    /// </summary>
+    private static Encoding? Codec(string name, string python) =>
+        new[] { name, python.Replace('_', '-') }
             .Concat(DotNetSpellings(python))
             .Select(Lookup)
             .FirstOrDefault(codec => codec is not null);
-    }
 
     private static IEnumerable<string> DotNetSpellings(string python)
     {
@@ -220,9 +253,9 @@ internal static partial class XmlBody
             yield return name;
         }
 
-        if (python.StartsWith("iso8859-", StringComparison.OrdinalIgnoreCase))
+        if (python.StartsWith("iso8859_", StringComparison.OrdinalIgnoreCase))
         {
-            yield return $"iso-8859-{python["iso8859-".Length..]}";
+            yield return $"iso-8859-{python["iso8859_".Length..]}";
         }
 
         if (python.StartsWith("cp", StringComparison.OrdinalIgnoreCase))

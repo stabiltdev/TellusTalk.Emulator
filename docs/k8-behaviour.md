@@ -583,12 +583,15 @@ is settled when someone observes the real thing.
   table and in `no element found` at the end of such a body; the emulator counts it where it finds the place itself,
   at a declaration's name and in a body it reads as UTF-32 or as UTF-16 under another name, and counts from
   after the mark at a place .NET's reader names.
-- Which names Python finds a codec for. The emulator looks a name up in .NET as written, then in the form Python
-  normalises it to, with `-` between its parts, then in .NET's spelling of a few of Python's: `latin-1`, `latin`,
-  `utf8`, `utf16`, `utf32` and `mac-roman`, `iso8859` followed by a number, such as `iso8859_15`, and `cp` followed by
-  one, such as `cp1250` and `cp775`. A name Python knows and the emulator does not, such as `mac-cyrillic` or `utf-7`,
-  which .NET does not decode, is answered `unknown encoding`; one .NET knows and Python does not, such as
-  `x-mac-cyrillic`, is read.
+- Which names Python finds a codec for. The emulator knows Python's names for its Unicode codecs as Python 3.10 lists
+  them: those of UTF-8, such as `utf8` and `utf-8-sig`, read ASCII, and those of UTF-16, UTF-32 and UTF-7, such as
+  `utf16` and `utf-7`, are `multi-byte encodings are not supported`. It looks any other name up in .NET as written,
+  then in the form Python normalises it to, with `-` between its parts, then in .NET's spelling of a few of Python's:
+  `latin-1`, `latin` and `mac-roman`, `iso8859` followed by a number, such as `iso8859_15`, and `cp` followed by one,
+  such as `cp1250` and `cp775`. A name .NET gives one of its Unicode encodings for, such as `unicode`, `ucs-2` or
+  `unicode-1-1-utf-8`, is none of Python's, and pyexpat and the emulator answer it `unknown encoding: <name>`. A name
+  Python knows and .NET does not, such as `mac-cyrillic`, is answered so too; one .NET knows and Python does not, such
+  as `x-mac-cyrillic`, is read.
 - Whether K8 refuses a byte its codec leaves undefined, such as `81` in cp1252, as `not well-formed (invalid token)`
   there, as pyexpat does; it reads `80`, the euro sign. .NET defines every byte of its single-byte code pages, `81` in
   windows-1252 as U+0081, so the emulator reads it; it refuses only a byte .NET does not decode, such as one from `80`
