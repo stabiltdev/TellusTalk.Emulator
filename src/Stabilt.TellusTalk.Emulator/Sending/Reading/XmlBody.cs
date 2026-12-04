@@ -51,11 +51,11 @@ internal static class XmlBody
         [0x00, 0x3C, 0x00, 0x00],
     ];
 
-    /// <summary>The writer stops at the depth <see cref="JsonDocument"/> reads by default.</summary>
+    /// <summary>The writer stops at the depth a JSON body is read to.</summary>
     private static readonly JsonWriterOptions WriterOptions = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        MaxDepth = 64,
+        MaxDepth = SendRequestReader.MaxDepth,
     };
 
     public static XmlConversion Convert(byte[] body)

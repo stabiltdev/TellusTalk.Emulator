@@ -13,6 +13,12 @@ public sealed class CaughtMessageTests
 
     private const string EveryPart = """{"to":"sms:+46701740605","text":"Svara: redirect=https://example.se/quiz","report_to":"https://example.se/reports","reply_to":"email:ops@example.se","note":null}""";
 
+    /// <summary>
+    /// Objects named <c>a</c>, each inside the one before, 63 deep: a send holding it is 64 levels deep.
+    /// </summary>
+    private static readonly string DeepEcho =
+        string.Concat(Enumerable.Repeat("""{"a":""", 63)) + "\"x\"" + new string('}', 63);
+
     [Fact]
     public async Task An_sms_is_read_with_every_property_the_read_API_serves()
     {
@@ -250,6 +256,27 @@ public sealed class CaughtMessageTests
         var message = await http.GetFromJsonAsync<CaughtMessage>(new Uri($"api/messages/{id}", UriKind.Relative), strict, TestContext.Current.CancellationToken);
 
         message!.Replies.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Fields_64_levels_deep_are_read_from_the_list_and_by_id()
+    {
+        await using var emulator = new EmulatorFactory();
+        using var client = new TellusTalkEmulatorClient(emulator.CreateClient());
+        await Send(emulator, """{"to":"sms:+46701740606","text":"Probe beside a deep body"}""");
+        emulator.Time.Advance(TimeSpan.FromMinutes(1));
+        var id = await Send(
+            emulator,
+            $$"""{"to":"sms:+46701740605","text":"Probe 64 levels deep","echo":{{DeepEcho}}}""");
+
+        var messages = await client.GetMessagesAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var message = await client.GetMessageAsync(id, TestContext.Current.CancellationToken);
+
+        messages
+            .Select(listed => listed.Text)
+            .Should().Equal("Probe 64 levels deep", "Probe beside a deep body");
+        messages[0].Fields["echo"].GetRawText().Should().Be(DeepEcho);
+        message!.Fields["echo"].GetRawText().Should().Be(DeepEcho);
     }
 
     [Fact]

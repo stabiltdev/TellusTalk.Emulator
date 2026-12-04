@@ -10,6 +10,12 @@ namespace Stabilt.TellusTalk.Emulator.Sending.Reading;
 /// </summary>
 internal static class SendRequestReader
 {
+    /// <summary>
+    /// The levels a body may nest, the send object or the list being the first: System.Text.Json's default depth, so a
+    /// writer that adds no level to a body's values needs no depth of its own. How deep K8 reads a body was not seen.
+    /// </summary>
+    public const int MaxDepth = 64;
+
     private const string NotAnAddress = "TellusTalk Emulator: 'to' must be an address or a list of addresses.";
 
     private const string RecipientObjects =
@@ -42,6 +48,8 @@ internal static class SendRequestReader
         "The body is a list of send objects, which TellusTalk's specification does not define; TellusTalk takes the " +
         "list as one job.");
 
+    private static readonly JsonDocumentOptions BodyOptions = new() { MaxDepth = MaxDepth };
+
     /// <summary>
     /// K8 reads JSON that does not parse, an empty body included, as an empty object. The document is disposed before
     /// the result returns, which <see cref="Read(JsonElement)"/> allows for by keeping copies of what it takes from it.
@@ -51,7 +59,7 @@ internal static class SendRequestReader
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse(json);
+            document = JsonDocument.Parse(json, BodyOptions);
         }
         catch (JsonException)
         {

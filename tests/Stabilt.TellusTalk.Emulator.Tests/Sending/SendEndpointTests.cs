@@ -289,6 +289,27 @@ public sealed class SendEndpointTests
     }
 
     [Fact]
+    public async Task A_JSON_list_64_levels_deep_is_refused_with_each_input_as_sent()
+    {
+        await using var emulator = new EmulatorFactory();
+        var deep = new string('[', 63) + new string(']', 63);
+
+        using var response = await emulator.Send($"[1,{deep}]");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/json");
+        using var errors = JsonDocument.Parse(await Body(response), new JsonDocumentOptions { MaxDepth = 128 });
+        errors.RootElement
+            .EnumerateArray()
+            .Select(error => error.GetProperty("loc").GetRawText())
+            .Should().Equal("""["dict[any,any]"]""", """["list[dict[any,any]]",0]""", """["list[dict[any,any]]",1]""");
+        errors.RootElement
+            .EnumerateArray()
+            .Select(error => error.GetProperty("input").GetRawText())
+            .Should().Equal($"[1,{deep}]", "1", deep);
+    }
+
+    [Fact]
     public async Task A_JSON_content_type_with_a_charset_is_accepted()
     {
         await using var emulator = new EmulatorFactory();
@@ -313,6 +334,52 @@ public sealed class SendEndpointTests
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
         (await Body(response)).Should().Be("key: to is missing or empty");
+    }
+
+    [Fact]
+    public async Task A_JSON_body_64_levels_deep_is_caught()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(DeepJson(64, "Probe 64 levels deep"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Store(emulator).List().Should().ContainSingle().Which.Text.Should().Be("Probe 64 levels deep");
+    }
+
+    [Fact]
+    public async Task A_JSON_body_65_levels_deep_is_read_as_an_empty_object()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(DeepJson(65, "Probe 65 levels deep"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Body(response)).Should().Be("key: to is missing or empty");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_XML_body_64_levels_deep_is_caught()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(DeepXml(64, "Probe 64 levels deep"), contentType: "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Store(emulator).List().Should().ContainSingle().Which.Text.Should().Be("Probe 64 levels deep");
+    }
+
+    [Fact]
+    public async Task An_XML_body_65_levels_deep_is_read_as_an_empty_object()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(DeepXml(65, "Probe 65 levels deep"), contentType: "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Body(response)).Should().Be("key: to is missing or empty");
+        Store(emulator).List().Should().BeEmpty();
     }
 
     [Fact]
@@ -874,4 +941,26 @@ public sealed class SendEndpointTests
     }
 
     private static string Header(HttpResponseMessage response, string name) => response.Headers.GetValues(name).Single();
+
+    /// <summary>
+    /// A send <paramref name="depth"/> levels deep, the send object being the first: its <c>echo</c> is
+    /// <see cref="DeepEcho"/>.
+    /// </summary>
+    internal static string DeepJson(int depth, string text) =>
+        $$"""{"to":"sms:+46701740605","text":"{{text}}","echo":{{DeepEcho(depth)}}}""";
+
+    /// <summary>
+    /// The same send in XML, whose <c>echo</c> is read as <see cref="DeepEcho"/>: an element holding elements is an
+    /// object, and the innermost <c>a</c> holds <c>x</c>.
+    /// </summary>
+    internal static string DeepXml(int depth, string text) =>
+        $"<root><to>sms:+46701740605</to><text>{text}</text><echo>" +
+        string.Concat(Enumerable.Repeat("<a>", depth - 1)) + "x" + string.Concat(Enumerable.Repeat("</a>", depth - 1)) +
+        "</echo></root>";
+
+    /// <summary>
+    /// Objects named <c>a</c>, each inside the one before, down to <c>"x"</c>: one level less than the send.
+    /// </summary>
+    internal static string DeepEcho(int depth) =>
+        string.Concat(Enumerable.Repeat("""{"a":""", depth - 1)) + "\"x\"" + new string('}', depth - 1);
 }
