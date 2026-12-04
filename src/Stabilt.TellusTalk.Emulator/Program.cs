@@ -9,6 +9,7 @@ using Stabilt.TellusTalk.Emulator.Messages;
 using Stabilt.TellusTalk.Emulator.Replies;
 using Stabilt.TellusTalk.Emulator.Reports;
 using Stabilt.TellusTalk.Emulator.Sending;
+using Stabilt.TellusTalk.Emulator.Sending.Reading;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -20,6 +21,11 @@ builder.Services.TryAddSingleton(TimeProvider.System);
 // An enum travels as its name in camelCase, which is the read API's documented value: Scheduled is "scheduled", Ucs2 "ucs2".
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(
     new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false)));
+
+// A message's fields stand where the send object stood, and the message list serves them under the list, its messages
+// and the message: three levels deeper than the body, where a single message adds one.
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.MaxDepth = SendRequestReader.MaxDepth + 3);
 
 // In every environment: a request the read API cannot bind then ends in an empty 400 that ReadApiBadRequests fills,
 // rather than, in Development, an exception that passes it by.

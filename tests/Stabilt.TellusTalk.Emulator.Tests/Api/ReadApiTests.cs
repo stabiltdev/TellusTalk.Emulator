@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Stabilt.TellusTalk.Emulator.Tests.Sending;
 using Stabilt.TellusTalk.Emulator.Tests.Support;
 
 namespace Stabilt.TellusTalk.Emulator.Tests.Api;
@@ -241,6 +242,31 @@ public sealed class ReadApiTests
         message.GetProperty("fields").GetProperty("sms_max_parts").GetString().Should().Be("1");
         message.GetProperty("request").GetString().Should().Be(xml);
         message.GetProperty("requestContentType").GetString().Should().Be("application/xml");
+    }
+
+    [Fact]
+    public async Task Fields_of_a_JSON_body_64_levels_deep_are_served_in_the_list_and_by_id()
+    {
+        await using var emulator = new EmulatorFactory();
+        await Send(emulator, """{"to":"sms:+46701740606","text":"Probe beside a deep JSON body"}""");
+        emulator.Time.Advance(TimeSpan.FromMinutes(1));
+        await Send(emulator, SendEndpointTests.DeepJson(64, "Probe 64 levels deep in JSON"));
+
+        await ShouldServeDeepFields(emulator, "Probe 64 levels deep in JSON", "Probe beside a deep JSON body");
+    }
+
+    [Fact]
+    public async Task Fields_of_an_XML_body_64_levels_deep_are_served_in_the_list_and_by_id()
+    {
+        await using var emulator = new EmulatorFactory();
+        await Send(emulator, """{"to":"sms:+46701740606","text":"Probe beside a deep XML body"}""");
+        emulator.Time.Advance(TimeSpan.FromMinutes(1));
+        using var response = await emulator.Send(
+            SendEndpointTests.DeepXml(64, "Probe 64 levels deep in XML"),
+            contentType: "application/xml");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await ShouldServeDeepFields(emulator, "Probe 64 levels deep in XML", "Probe beside a deep XML body");
     }
 
     [Fact]
@@ -848,6 +874,43 @@ public sealed class ReadApiTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    /// The newest message, sent 64 levels deep, is listed beside the shallow one and read by its id with its
+    /// <c>echo</c> as sent.
+    /// </summary>
+    private static async Task ShouldServeDeepFields(EmulatorFactory emulator, string deepText, string shallowText)
+    {
+        var echo = SendEndpointTests.DeepEcho(64);
+
+        using var list = await GetDeep(emulator, "/api/messages");
+
+        var messages = list.RootElement.GetProperty("messages");
+        list.RootElement.GetProperty("total").GetInt32().Should().Be(2);
+        messages
+            .EnumerateArray()
+            .Select(message => message.GetProperty("text").GetString())
+            .Should().Equal(deepText, shallowText);
+        messages[0].GetProperty("fields").GetProperty("echo").GetRawText().Should().Be(echo);
+
+        using var message = await GetDeep(emulator, $"/api/messages/{messages[0].GetProperty("id").GetString()}");
+
+        message.RootElement.GetProperty("fields").GetProperty("echo").GetRawText().Should().Be(echo);
+    }
+
+    /// <summary>Reads an answer deeper than <see cref="JsonDocument"/> reads by default.</summary>
+    private static async Task<JsonDocument> GetDeep(EmulatorFactory emulator, string path)
+    {
+        using var client = emulator.CreateClient();
+        using var response = await client.GetAsync(
+            new Uri(path, UriKind.Relative),
+            TestContext.Current.CancellationToken);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        return JsonDocument.Parse(
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
+            new JsonDocumentOptions { MaxDepth = 128 });
     }
 
     private static async Task<string> PutText(HttpClient client, string path, string json)
