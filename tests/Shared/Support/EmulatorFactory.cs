@@ -25,8 +25,15 @@ public sealed class EmulatorFactory : WebApplicationFactory<Program>
     /// </summary>
     public bool ReportsOverTheNetwork { get; init; }
 
-    /// <summary>A send as a TellusTalk client makes one; <paramref name="user"/> <c>null</c> sends no credentials.</summary>
-    public async Task<HttpResponseMessage> Send(string json, string? user = "tester", string contentType = "application/json")
+    /// <summary>
+    /// A send as a TellusTalk client makes one; <paramref name="user"/> <c>null</c> sends no credentials, and
+    /// <paramref name="accept"/> <c>null</c> no <c>Accept</c>.
+    /// </summary>
+    public async Task<HttpResponseMessage> Send(
+        string json,
+        string? user = "tester",
+        string contentType = "application/json",
+        string? accept = null)
     {
         using var client = CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/send/v1", UriKind.Relative))
@@ -34,6 +41,11 @@ public sealed class EmulatorFactory : WebApplicationFactory<Program>
             Content = new StringContent(json, Encoding.UTF8),
         };
         request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
+
+        if (accept is not null)
+        {
+            request.Headers.Accept.ParseAdd(accept);
+        }
 
         if (user is not null)
         {

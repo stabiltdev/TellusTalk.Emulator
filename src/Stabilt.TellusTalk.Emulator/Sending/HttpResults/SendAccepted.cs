@@ -1,5 +1,3 @@
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Stabilt.TellusTalk.Emulator.Messages;
 using Stabilt.TellusTalk.Emulator.Requests;
@@ -7,30 +5,21 @@ using Stabilt.TellusTalk.Emulator.Requests;
 namespace Stabilt.TellusTalk.Emulator.Sending.HttpResults;
 
 /// <summary>
-/// TellusTalk's answer to a send it takes, as <c>application/json</c> with no charset.
+/// TellusTalk's answer to a send it takes, in the format given, with no charset.
 /// <see cref="TypedResults.Ok{TValue}"/> would add a charset, so the response is written as text.
 /// </summary>
-internal sealed class SendAccepted(SendResponse response) :
+internal sealed class SendAccepted(SendResponse response, AnswerFormat format) :
     IResult,
     IStatusCodeHttpResult,
     IContentTypeHttpResult,
     IValueHttpResult,
     IValueHttpResult<SendResponse>
 {
-    /// <summary>
-    /// K8 writes the <c>+</c> of a number as it is, which the default encoder escapes as HTML-sensitive; a JSON
-    /// answer is never read as HTML.
-    /// </summary>
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-
     public SendResponse Value { get; } = response;
 
     public int StatusCode { get; } = StatusCodes.Status200OK;
 
-    public string ContentType { get; } = "application/json";
+    public string ContentType { get; } = AnswerFormats.ContentType(format);
 
     int? IStatusCodeHttpResult.StatusCode => StatusCode;
 
@@ -38,7 +27,7 @@ internal sealed class SendAccepted(SendResponse response) :
 
     public Task ExecuteAsync(HttpContext httpContext) =>
         TypedResults
-            .Text(JsonSerializer.Serialize(Value, Options), ContentType, statusCode: StatusCode)
+            .Text(SendAnswer.Write(Value, format), ContentType, statusCode: StatusCode)
             .ExecuteAsync(httpContext);
 }
 

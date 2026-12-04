@@ -327,6 +327,56 @@ public sealed class SendEndpointTests
     }
 
     [Fact]
+    public async Task A_JSON_send_that_accepts_XML_is_answered_in_XML()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(Probe, accept: "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/xml");
+        (await Body(response)).Should().MatchRegex(
+            "^<root><job_id>(?<id>[0-9a-f]{32})</job_id><job_uuid>\\k<id></job_uuid><log_uuid>\\k<id></log_uuid>" +
+            "<job_size>1</job_size></root>$");
+    }
+
+    [Fact]
+    public async Task A_JSON_send_that_accepts_a_form_is_answered_as_a_form()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(Probe, accept: "application/x-www-form-urlencoded");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/x-www-form-urlencoded");
+        (await Body(response)).Should().MatchRegex(
+            "^job_id=(?<id>[0-9a-f]{32})&job_size=1&job_uuid=\\k<id>&log_uuid=\\k<id>$");
+    }
+
+    [Fact]
+    public async Task A_JSON_send_that_accepts_anything_is_answered_in_JSON()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(Probe, accept: "*/*");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/json");
+    }
+
+    [Fact]
+    public async Task A_refusal_is_answered_as_html_whatever_accept_names()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send("""{"text":"Hej"}""", accept: "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be("key: to is missing or empty");
+    }
+
+    [Fact]
     public async Task A_held_back_send_is_answered_as_any_send()
     {
         await using var emulator = new EmulatorFactory();

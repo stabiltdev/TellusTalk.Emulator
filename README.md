@@ -259,10 +259,10 @@ through.
 
 ## The answer
 
-A send the emulator takes is answered `200` with `application/json`, as TellusTalk answers it: `job_id` and
-`job_uuid`, the same id; `log_uuid`, that id again, only when the request has one recipient, since each of several gets
-a log id of its own; and `job_size`, the number of recipients, blocked ones included. Between them, each only when it
-has an entry, come the lists of what TellusTalk could not use, every entry `{"address": <as sent>, "error": <text>}`:
+A send the emulator takes is answered `200`, as TellusTalk answers it: `job_id` and `job_uuid`, the same id;
+`log_uuid`, that id again, only when the request has one recipient, since each of several gets a log id of its own;
+and `job_size`, the number of recipients, blocked ones included. Between them, each only when it has an entry, come
+the lists of what TellusTalk could not use, every entry `{"address": <as sent>, "error": <text>}`:
 
 - `invalid_report_to` and `invalid_reply_to`, before `log_uuid`: a `report_to` or `reply_to` that is no e-mail address,
   `sms:` number or http(s) URL, with `Unknown Address Type`. The rest of the request goes out.
@@ -270,6 +270,26 @@ has an entry, come the lists of what TellusTalk could not use, every entry `{"ad
 
 ```json
 {"job_id":"5d656a5cdafd11f1ba39a2551b38e481","job_uuid":"5d656a5cdafd11f1ba39a2551b38e481","log_uuid":"5d656a5cdafd11f1ba39a2551b38e481","invalid_recipients":[{"address":"sms:+4670174062X","error":"Number Not Numeric"}],"job_size":1}
+```
+
+The answer comes in the first of JSON, XML and a form that the request's `Accept` names, by quality, `text/xml`
+counting as XML, and otherwise in the format of the request's body; `*/*` names none of them. It is `application/json`,
+`application/xml` or `application/x-www-form-urlencoded`, without a charset. Refusals, server errors, the emulator's
+limits and armed failures keep their own answers whatever `Accept` names.
+
+In XML, without a declaration, the answer is `<root>` holding the members in their order, each list as an element per
+entry holding its fields, a character outside ASCII as a reference such as `&#229;`, and an empty value as an empty
+element such as `<address />`. The answer to one recipient:
+
+```xml
+<root><job_id>5d656a5cdafd11f1ba39a2551b38e481</job_id><job_uuid>5d656a5cdafd11f1ba39a2551b38e481</job_uuid><log_uuid>5d656a5cdafd11f1ba39a2551b38e481</log_uuid><job_size>1</job_size></root>
+```
+
+As a form, the members come with their names in alphabetical order, and each list as a pair per entry, written as
+Python's `json.dumps` writes it. The answer to one recipient:
+
+```text
+job_id=5d656a5cdafd11f1ba39a2551b38e481&job_size=1&job_uuid=5d656a5cdafd11f1ba39a2551b38e481&log_uuid=5d656a5cdafd11f1ba39a2551b38e481
 ```
 
 A JSON list of send objects is one job, answered as a send to all their recipients: `job_size` counts the recipients

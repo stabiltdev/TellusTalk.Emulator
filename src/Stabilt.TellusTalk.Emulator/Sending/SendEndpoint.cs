@@ -102,7 +102,9 @@ internal sealed class SendEndpoint : IEndpoint
         var job = factory.Create(requests, context.User.Identity!.Name!, rawRequest);
         store.Add(job.Messages);
 
-        return new SendAccepted(SendResponse.From(job, requests));
+        var answerFormat = AnswerFormats.Choose(context.Request.GetTypedHeaders().Accept, AnswerFormat.Json);
+
+        return new SendAccepted(SendResponse.From(job, requests), answerFormat);
     }
 
     /// <summary>

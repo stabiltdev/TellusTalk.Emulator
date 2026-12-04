@@ -580,15 +580,20 @@ is settled when someone observes the real thing.
 - How K8 reads digits without `+` that begin with neither a single `0` nor `46`, such as `0046…` or another country's
   code, and whether a country code for local messages other than Sweden's changes a local number; the emulator keeps
   such a number as written, with the `to-not-digits` warning.
-- Where `invalid_recipients`, `invalid_report_to` and `invalid_reply_to` sit in an answer to several recipients, and
-  in which order the two address lists come when a request has both; the emulator keeps the places seen with one
-  recipient and writes `invalid_report_to` first.
+- In which order `invalid_report_to` and `invalid_reply_to` come when a request has both; the emulator writes
+  `invalid_report_to` first.
+- Which format K8 answers in for an `Accept` naming another type, several types or quality values, `text/xml`, or a
+  form; the emulator takes the first of JSON, XML (`text/xml` too) and a form the header names, by quality, and
+  otherwise the body's format.
+- How K8 writes a list of several objects in an XML or form answer, and characters outside ASCII and an empty value in
+  an XML answer; the emulator writes an element or a pair per object, characters outside ASCII as references, and an
+  empty value as an empty element such as `<address />`, as in an XML report.
 - Which `report_to` and `reply_to` addresses K8 lists besides one that is no address at all, such as an `sms:` number
   with a letter or a URL without a host, and with what error; the emulator lists every one that is no e-mail address,
   `sms:` number or http(s) URL, with `Unknown Address Type`.
-- How K8 writes characters outside ASCII in an answer's addresses; the emulator writes a letter such as `å` as it is,
-  as K8 was seen to write a `+`, and escapes some others as `\u` sequences, among them an emoji and a space other than
-  U+0020, such as U+00A0.
+- How K8 writes characters outside ASCII in a JSON answer's addresses; the emulator writes a letter such as `å` as
+  it is, as K8 was seen to write a `+`, and escapes some others as `\u` sequences, among them an emoji and a space other
+  than U+0020, such as U+00A0.
 - Whether a number K8 blocks counts for the duplicate rule, as an original or as a duplicate; the emulator does neither.
 - The report of a number K8 blocks as `txtNOT_A_NUMBER` or `txtMISSING_ADDRESS`, whether such a report carries `echo`
   and `subject`, and what its `failed_details` holds for a number written with spaces; the emulator writes the form
