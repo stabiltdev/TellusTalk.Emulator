@@ -258,6 +258,96 @@ public sealed class SendEndpointTests
     }
 
     [Theory]
+    [InlineData(
+        "<root><to>sms:+46701740681</to><text>Probe XS1</text><sms_max_parts>abc</sms_max_parts></root>",
+        "application/xml",
+        "Invalid sms_max_parts not an int: abc")]
+    [InlineData(
+        "<root><to>sms:+46701740682</to><text>Probe XS2</text><sms_max_parts>1.0</sms_max_parts></root>",
+        "application/xml",
+        "Invalid sms_max_parts not an int: 1.0")]
+    [InlineData(
+        "<root><to>sms:+46701740685</to><text>Probe XS5</text><sms_validity_time>abc</sms_validity_time></root>",
+        "application/xml",
+        "Invalid sms_validity_time not an int: abc")]
+    [InlineData(
+        """{"to":"sms:+46701740686","text":"Probe XJ1","sms_max_parts":"abc"}""",
+        "application/json",
+        "Invalid sms_max_parts not an int: abc")]
+    [InlineData(
+        """{"to":"sms:+46701740689","text":"Probe XJ4","sms_validity_time":"1.0"}""",
+        "application/json",
+        "Invalid sms_validity_time not an int: 1.0")]
+    [InlineData(
+        """{"to":"sms:+46701740690","text":"Probe XJ5","sms_max_parts":[1]}""",
+        "application/json",
+        "Invalid sms_max_parts not an int: [1]")]
+    public async Task A_count_Pythons_int_refuses_is_refused_with_k8s_text_as_html(
+        string body,
+        string contentType,
+        string text)
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(body, contentType: contentType);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be(text);
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_fraction_in_sms_max_parts_is_caught_with_its_whole_part_as_the_count()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            """{"to":"sms:+46701740687","text":"Probe XJ2","sms_max_parts":1.5}""");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/json");
+        var message = Store(emulator).List().Should().ContainSingle().Subject;
+        message.Sms!.MaxParts.Should().Be(1);
+        message.Warnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task True_in_sms_max_parts_is_caught_with_one_as_the_count_and_a_warning()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            """{"to":"sms:+46701740688","text":"Probe XJ3","sms_max_parts":true}""");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/json");
+        var message = Store(emulator).List().Should().ContainSingle().Subject;
+        message.Sms!.MaxParts.Should().Be(1);
+        message.Warnings.Should().Equal(new Warning(
+            WarningCodes.WrongJsonType,
+            "sms_max_parts",
+            "'sms_max_parts' should be a number; TellusTalk accepts the request, " +
+            "but how it reads the value is unknown."));
+    }
+
+    [Fact]
+    public async Task False_in_sms_max_parts_is_caught_with_the_users_max_number_of_parts_and_warnings()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            """{"to":"sms:+46701740691","text":"Probe false","sms_max_parts":false}""");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var message = Store(emulator).List().Should().ContainSingle().Subject;
+        message.Sms!.MaxParts.Should().Be(8);
+        message.Warnings
+            .Select(warning => warning.Code)
+            .Should().Equal(WarningCodes.WrongJsonType, WarningCodes.MaxPartsInvalid);
+    }
+
+    [Theory]
     [InlineData("text/plain")]
     [InlineData("application/octet-stream")]
     public async Task A_body_of_another_type_is_refused_as_k8_refuses_its_bytes(string contentType)

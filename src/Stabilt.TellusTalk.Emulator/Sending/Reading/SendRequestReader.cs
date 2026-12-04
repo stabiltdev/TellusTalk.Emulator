@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using Stabilt.TellusTalk.Emulator.Requests;
 
@@ -434,8 +433,8 @@ internal static class SendRequestReader
         var reading = flashString
             ? $"TellusTalk reads the string \"{value.GetString()}\" as {value.GetString()}."
             : count is not null
-                ? $"the emulator reads the string \"{value.GetString()}\" as {count}, " +
-                  "as TellusTalk was seen to read one in an XML body."
+                ? $"the emulator counts the string \"{value.GetString()}\" as {count}, " +
+                  "reading it as Python's int() does."
                 : "TellusTalk accepts the request, but how it reads the value is unknown.";
 
         return $"'{name}' should be {Description(expected)}; {reading}";
@@ -474,17 +473,9 @@ internal static class SendRequestReader
     };
 
     /// <summary>
-    /// K8 counted <c>&lt;sms_max_parts&gt;1&lt;/sms_max_parts&gt;</c> in an XML body; a string in JSON is read the same
-    /// way without having been seen. A string takes what Python's <c>int()</c> takes of a whole number.
+    /// A count as Python's <c>int()</c> gives it; one beyond the range of an <see cref="int"/> is read as the nearest
+    /// <see cref="int"/>, a reading of the emulator's own.
     /// </summary>
-    private static int? ReadCount(JsonElement value) => value.ValueKind switch
-    {
-        JsonValueKind.Number => value.TryGetInt32(out var number) ? number : null,
-        JsonValueKind.String when int.TryParse(
-            value.GetString()!.Trim(),
-            NumberStyles.AllowLeadingSign,
-            CultureInfo.InvariantCulture,
-            out var count) => count,
-        _ => null,
-    };
+    private static int? ReadCount(JsonElement value) =>
+        PythonText.Int(value) is { } count ? int.CreateSaturating(count) : null;
 }

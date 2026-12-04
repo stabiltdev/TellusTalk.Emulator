@@ -487,13 +487,19 @@ is settled when someone observes the real thing.
   first character or key, and a list on its first item that is a string, number, boolean or `null`; `[]`, `{}`, `""`
   and a list of objects or lists pass.
 - The types not tried in the fields above: a decimal or a boolean in `to`, a list or an object in `text` or
-  `sms_header`, a decimal or a boolean in `report_to` and `reply_to`, and in the counts any value but `null`, `"2"` and
-  `"60"`. The emulator refuses every type but a string in `text` and `sms_header`, every value but a string, a list or
-  an object in `to`, `report_to` and `reply_to`, and only `null` in the counts.
-- What K8 does with a whole number written as a string in a JSON body's `sms_max_parts`, which it accepts; the emulator
-  counts it, as K8 counted one in an XML body.
-- What K8 does with an `sms_max_parts` or `sms_validity_time` string that is empty or no whole number, such as an XML
-  body's `<sms_max_parts/>`; the emulator takes it without a count, and refuses only `null`.
+  `sms_header`, and a decimal or a boolean in `report_to` and `reply_to`. The emulator refuses every type but a string
+  in `text` and `sms_header`, and every value but a string, a list or an object in `to`, `report_to` and `reply_to`.
+- Which values of `sms_validity_time` and `sms_max_parts` K8 refuses beyond `null`, `"abc"`, `"1.0"` and `[1]`, and
+  which it takes beyond `"2"`, `"60"`, `1.5` and `true`. K8's text reads as Python's `int()` run on the value, so the
+  emulator refuses what `int()` raises on, written as Python's `str()` writes it: a string other than optional
+  whitespace, an optional sign and decimal digits with single underscores between them, such as `""` (an XML body's
+  `<sms_max_parts/>`), `"1e3"`, `"0x10"` or `"1__0"`; a string of more than 4,300 digits, Python's default limit; an
+  object; and a number too large for a float, which Python's `json` reads as infinity, refused as `inf` on the reading
+  that K8 catches the `OverflowError` `int()` raises there as it catches the errors of the values seen. It takes every
+  other number, `false`, and a string of any Unicode decimal digits, such as `"٢"`.
+- How K8 counts what it takes in `sms_max_parts` other than a whole number, such as `"2"` in JSON, `1.5` or `true`; the
+  emulator counts what `int()` gives, `2`, `1` and `1`, and `false` as `0`, below the specification's minimum, so the
+  user's Max number of parts applies. A count beyond the range of a 32-bit integer it reads as the nearest one.
 - Whether K8 reads `"true"` in `sms_single_thread` as true; the emulator does, as K8 sent `"true"` in `sms_flash` as
   flash.
 - Whether the refusals and server errors of 2026-11-17 carry the headers of every other answer; the emulator gives
