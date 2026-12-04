@@ -26,6 +26,8 @@ public sealed class XmlBodyTests
     internal const string Utf16Declared =
         "<?xml version=\"1.0\" encoding=\"utf-16\"?><root><to>sms:+46701740605</to><text>Probe UTF-16</text></root>";
 
+    internal const string EuroAndSwedish = "€ and åäö";
+
     private const string Utf32Probe = "<root><to>sms:+46701740605</to><text>Probe UTF-32 😀</text></root>";
 
     /// <summary>Long enough that the reader's first read decodes a run of emoji, each two UTF-16 code units.</summary>
@@ -146,6 +148,83 @@ public sealed class XmlBodyTests
         converted.Text.Should().Be(Latin1Declared);
     }
 
+    [Theory]
+    [InlineData("windows-1252", 1252)]
+    [InlineData("cp1252", 1252)]
+    [InlineData("ISO-8859-15", 28605)]
+    public void A_body_in_a_single_byte_encoding_its_declaration_names_is_read_in_it(string declared, int codePage)
+    {
+        var xml = Declaring(declared, EuroAndSwedish);
+
+        var converted = Converted(CodePage(codePage).GetBytes(xml));
+
+        converted.Fields.GetProperty("text").GetString().Should().Be(EuroAndSwedish);
+        converted.Text.Should().Be(xml);
+    }
+
+    [Theory]
+    [InlineData("windows_1252", "80", "€")]
+    [InlineData("ISO_8859_15", "A4", "€")]
+    [InlineData("latin-1", "E5", "å")]
+    [InlineData("Latin_1", "E5", "å")]
+    [InlineData("latin", "E5", "å")]
+    [InlineData("l1", "E5", "å")]
+    [InlineData("iso8859_15", "A4", "€")]
+    [InlineData("mac-roman", "8C", "å")]
+    [InlineData("macroman", "8C", "å")]
+    [InlineData("cp1250", "B9", "ą")]
+    [InlineData("cp775", "86", "å")]
+    public void A_name_in_Pythons_spelling_is_read_in_the_codec_Python_finds_for_it(
+        string declared,
+        string bytes,
+        string text)
+    {
+        var converted = Converted(Declaring(declared, Convert.FromHexString(bytes)));
+
+        converted.Fields.GetProperty("text").GetString().Should().Be(text);
+    }
+
+    [Theory]
+    [InlineData("utf8")]
+    [InlineData("utf_8")]
+    [InlineData("u8")]
+    [InlineData("utf")]
+    [InlineData("cp65001")]
+    [InlineData("unicode-1-1-utf-8")]
+    public void A_UTF_8_name_other_than_expats_own_reads_ASCII(string declared)
+    {
+        var converted = Converted(Declaring(declared, "Hej"u8.ToArray()));
+
+        converted.Fields.GetProperty("text").GetString().Should().Be("Hej");
+    }
+
+    [Fact]
+    public void A_UTF_8_name_other_than_expats_own_refuses_a_byte_outside_ASCII_where_it_stands()
+    {
+        var result = XmlBody.Convert(Encoding.UTF8.GetBytes("<?xml version=\"1.0\" encoding=\"utf8\"?><text>å</text>"));
+
+        result.Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 43"));
+    }
+
+    [Fact]
+    public void A_UTF_16_body_with_a_byte_order_mark_under_a_UTF_16_declaration_is_read_as_written()
+    {
+        var xml = Declaring("UTF-16", "Hej åäö");
+
+        var converted = Converted([.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(xml)]);
+
+        converted.Fields.GetProperty("text").GetString().Should().Be("Hej åäö");
+        converted.Text.Should().Be(xml);
+    }
+
+    [Fact]
+    public void A_UTF_16LE_body_without_a_byte_order_mark_or_a_declaration_is_read()
+    {
+        const string xml = "<root><to>sms:+46701740605</to><text>Hej åäö</text></root>";
+
+        Converted(Encoding.Unicode.GetBytes(xml)).Text.Should().Be(xml);
+    }
+
     [Fact]
     public void The_text_of_a_UTF_8_body_is_the_body()
     {
@@ -263,7 +342,7 @@ public sealed class XmlBodyTests
     [InlineData("4C6FA794")]
     [InlineData("EFBBBF80")]
     [InlineData("80")]
-    public void A_body_the_reader_cannot_decode_from_its_first_bytes_is_an_invalid_token_at_its_start(string bytes)
+    public void A_body_whose_first_bytes_do_not_decode_is_an_invalid_token_at_its_start(string bytes)
     {
         var result = XmlBody.Convert(Convert.FromHexString(bytes));
 
@@ -338,6 +417,21 @@ public sealed class XmlBodyTests
     {
         Error(xml).Should().MatchRegex(@"^not well-formed \(invalid token\): line 1, column \d+$");
     }
+
+    /// <summary>A send whose declaration names the encoding, its <c>text</c> holding the text given.</summary>
+    internal static string Declaring(string encoding, string text) =>
+        $"<?xml version=\"1.0\" encoding=\"{encoding}\"?><root><to>sms:+46701740605</to><text>{text}</text></root>";
+
+    internal static Encoding CodePage(int codePage) => CodePagesEncodingProvider.Instance.GetEncoding(codePage)!;
+
+    /// <summary>A send in ASCII declaring the encoding, its <c>text</c> holding the bytes given.</summary>
+    private static byte[] Declaring(string encoding, byte[] text) =>
+    [
+        .. Encoding.ASCII.GetBytes(
+            $"<?xml version=\"1.0\" encoding=\"{encoding}\"?><root><to>sms:+46701740605</to><text>"),
+        .. text,
+        .. "</text></root>"u8,
+    ];
 
     private static ConvertedXml Converted(byte[] body) => XmlBody.Convert(body).Should().BeOfType<ConvertedXml>().Which;
 

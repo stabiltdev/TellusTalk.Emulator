@@ -272,9 +272,11 @@ nothing but text; a list or an object where a string is due carries one. It is r
 `key: text is of type list expected (str)` for two `text` elements.
 
 The encoding comes from the byte order mark or the XML declaration, such as
-`<?xml version="1.0" encoding="ISO-8859-1"?>`, and without either is UTF-16 if the body starts with `<` in UTF-16, else
-UTF-8; a message's `request` is the XML decoded. What TellusTalk was not seen doing with XML, and what the emulator does
-there, is in [k8-behaviour.md](docs/k8-behaviour.md).
+`<?xml version="1.0" encoding="windows-1252"?>`, and without either is UTF-16 if the body starts with `<` in UTF-16,
+else UTF-8. A declaration names UTF-8, UTF-16, ISO-8859-1 or US-ASCII, which Python's expat reads itself, or any
+encoding of one byte per character that Python has a codec for, read a byte at a time as that codec decodes it; so
+`utf8`, which is not expat's name for UTF-8, reads ASCII alone. A message's `request` is the XML decoded. What
+TellusTalk was not seen doing with XML, and what the emulator does there, is in [k8-behaviour.md](docs/k8-behaviour.md).
 
 ## The answer
 

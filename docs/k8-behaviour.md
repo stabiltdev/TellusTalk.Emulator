@@ -556,10 +556,23 @@ is settled when someone observes the real thing.
   body `no element found` at its end, as it answers a body that ends early, and the others
   `not well-formed (invalid token)` at the place .NET's reader names, or at line 1, column 0 where it names none, such
   as for a DTD. It counts columns in characters, a surrogate pair as one.
-- How K8 reads a declaration that names another encoding than the bytes', such as `utf-16` over UTF-8, and an encoding
-  other than UTF-8 and ISO-8859-1; the emulator answers the first `not well-formed (invalid token)`. It reads UTF-8,
-  UTF-16, ISO-8859-1 and US-ASCII, the encodings expat itself reads, and by its own choice answers any other, UTF-32
-  and windows-1252 among them, as not well-formed.
+- Which encodings K8 reads in an XML body beyond those seen. K8's answers read as Python's expat run by pyexpat, and
+  the emulator follows that reading: expat reads UTF-8, UTF-16, UTF-16BE, UTF-16LE, ISO-8859-1 and US-ASCII itself, by
+  those names without regard to case, and pyexpat reads any other name with Python's codec of that name, a byte at a
+  time, when the codec decodes the 256 byte values to 256 characters. So `utf8`, which is not expat's name for UTF-8,
+  reads ASCII alone, as Python's UTF-8 codec decodes no byte from `80` up on its own. The emulator answers any other
+  encoding, and a declaration that disagrees with the bytes, `not well-formed (invalid token)` at line 1, column 0.
+- Which names Python finds a codec for. The emulator looks a name up in .NET as written, then in the form Python
+  normalises it to, with `-` between its parts, then in .NET's spelling of a few of Python's: `latin-1`, `latin`,
+  `utf8` and `mac-roman`, `iso8859` followed by a number, such as `iso8859_15`, and `cp` followed by one, such as
+  `cp1250` and `cp775`. A name Python knows and the emulator does not, such as `mac-cyrillic`, is answered as an
+  encoding it does not read; one .NET knows and Python does not, such as `x-mac-cyrillic`, is read.
+- Whether K8 refuses a byte its codec leaves undefined, such as `81` in cp1252, as `not well-formed (invalid token)`
+  there, as its answers read. .NET defines every byte of its single-byte code pages, `81` in windows-1252 as U+0081,
+  so the emulator reads it; it refuses only a byte .NET does not decode, such as one from `80` up in US-ASCII.
+- How K8 reads a single-byte encoding that does not keep ASCII's bytes, such as EBCDIC's `cp037`, which on a reading
+  of expat's source it refuses as `unknown encoding` at the name; the emulator decodes the body in it and answers what
+  .NET's reader then finds.
 - Whether K8 matches an XML type without regard to case, whether the `charset` of `Content-Type` weighs against the XML
   declaration, and how it reads other XML types, such as `application/soap+xml`; the emulator matches without regard
   to case, takes the encoding from the byte order mark, the declaration or the first bytes, never the `charset`, and

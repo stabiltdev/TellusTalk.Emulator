@@ -187,7 +187,7 @@ public sealed class SendEndpointTests
     }
 
     [Fact]
-    public async Task A_body_the_reader_cannot_decode_from_its_first_bytes_is_answered_500_and_nothing_is_caught()
+    public async Task A_body_whose_first_bytes_do_not_decode_is_answered_500_and_nothing_is_caught()
     {
         await using var emulator = new EmulatorFactory();
 
@@ -227,6 +227,25 @@ public sealed class SendEndpointTests
         var message = Store(emulator).List().Should().ContainSingle().Subject;
         message.Text.Should().Be("Probe WX2: åäö & <b>CDATA</b>");
         message.RawRequest.Should().Be(XmlBodyTests.Latin1Declared);
+    }
+
+    [Theory]
+    [InlineData("windows-1252", 1252)]
+    [InlineData("cp1252", 1252)]
+    [InlineData("ISO-8859-15", 28605)]
+    public async Task A_body_in_a_single_byte_encoding_its_declaration_names_is_caught_with_its_text_decoded(
+        string declared,
+        int codePage)
+    {
+        await using var emulator = new EmulatorFactory();
+        var xml = XmlBodyTests.Declaring(declared, XmlBodyTests.EuroAndSwedish);
+
+        using var response = await emulator.Send(XmlBodyTests.CodePage(codePage).GetBytes(xml), "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var message = Store(emulator).List().Should().ContainSingle().Subject;
+        message.Text.Should().Be(XmlBodyTests.EuroAndSwedish);
+        message.RawRequest.Should().Be(xml);
     }
 
     [Fact]
