@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -10,6 +11,13 @@ namespace Stabilt.TellusTalk.Emulator.Sending.Reading;
 /// </summary>
 internal static partial class XmlBody
 {
+    private const string IncorrectEncoding = "encoding specified in XML declaration is incorrect";
+
+    // Python raises these from pyexpat's handler, so unlike expat's errors they name no place in the body. Expat gives
+    // its own "unknown encoding", at the name, for a table it refuses.
+    private const string UnknownEncoding = "unknown encoding";
+    private const string MultiByteEncodings = "multi-byte encodings are not supported";
+
     /// <summary>
     /// Stands in for a byte the encoding does not decode: it is no XML character, so the reader stops at it, where
     /// expat stops.
@@ -41,12 +49,32 @@ internal static partial class XmlBody
         ["u8"] = "utf-8",
         ["utf"] = "utf-8",
         ["cp65001"] = "utf-8",
+        ["utf16"] = "utf-16",
+        ["u16"] = "utf-16",
+        ["utf32"] = "utf-32",
+        ["u32"] = "utf-32",
     };
 
     private static readonly byte[] EveryByte = Enumerable
         .Range(0, 256)
         .Select(value => (byte)value)
         .ToArray();
+
+    /// <summary>
+    /// The ASCII characters expat reads as syntax: every one but <c>$@\^`{}~</c>, DEL and those that are no XML
+    /// character.
+    /// </summary>
+    private static readonly SearchValues<char> ExpatsSyntax = SearchValues.Create(
+        "\t\n\r !\"#%&'()*+,-./0123456789:;<=>?ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_abcdefghijklmnopqrstuvwxyz|");
+
+    /// <summary>
+    /// The bytes Python's codec reads otherwise than .NET's code page of the same number, where expat would tell them
+    /// apart: Python's cp864 reads <c>25</c> as the Arabic percent sign, and .NET's as <c>%</c>.
+    /// </summary>
+    private static readonly Dictionary<int, (byte Byte, char Character)[]> PythonsReadings = new()
+    {
+        [864] = [(0x25, (char)0x066A)],
+    };
 
     private static XmlConversion ReadInItsEncoding(byte[] body)
     {
@@ -57,18 +85,60 @@ internal static partial class XmlBody
             return Parse(text);
         }
 
-        var name = declaration.Groups["name"].Value;
-        if (ExpatsEncodings.TryGetValue(name, out var own))
+        var name = declaration.Groups["name"];
+        var marked = start > 0;
+        if (ExpatsEncodings.TryGetValue(name.Value, out var own))
         {
-            return Agreeing(name, own, detected) is { } encoding
+            return Agreeing(name.Value, own, detected) is { } encoding
                 ? Parse(Decode(body, start, encoding))
-                : Malformed(InvalidToken, 1, 0);
+                : AtName(IncorrectEncoding, text, name.Index, marked);
         }
 
-        return Table(name) is { Length: 256 } table && detected is not UnicodeEncoding
-            ? Parse(string.Concat(body.Skip(start).Select(item => table[item])))
-            : Malformed(InvalidToken, 1, 0);
+        return Table(name.Value) switch
+        {
+            null => new MalformedXml($"{UnknownEncoding}: {name.Value}"),
+            { Length: not 256 } => new MalformedXml(MultiByteEncodings),
+            { } table when MovesExpatsSyntax(table) => AtName(UnknownEncoding, text, name.Index, marked),
+            _ when detected is UnicodeEncoding => Utf16InATable(body, start, text),
+            { } table => Parse(Decode(body, start, table)),
+        };
     }
+
+    /// <summary>Expat names where the name begins, a byte order mark on its line counted as a column.</summary>
+    private static MalformedXml AtName(string error, string text, int name, bool marked)
+    {
+        var (line, column) = End(text[..name]);
+
+        return Malformed(error, line, marked && line == 1 ? column + 1 : column);
+    }
+
+    /// <summary>
+    /// Expat reads on in the table after the declaration it read as UTF-16, and meets a byte <c>00</c>, which is no XML
+    /// character in any table, as soon as the body goes on in ASCII; without one, the body ends before an element. It
+    /// counts the place over every byte of the body in the table, one column each, a byte order mark's and the
+    /// declaration's too.
+    /// </summary>
+    private static MalformedXml Utf16InATable(byte[] body, int start, string text)
+    {
+        var close = text.IndexOf("?>", StringComparison.Ordinal);
+        var end = Math.Min(start + (2 * (close < 0 ? text.Length : close + 2)), body.Length);
+        var zero = Array.IndexOf(body, (byte)0, end);
+
+        // Latin-1 gives a character for each byte, so the text's lines and columns are the bytes'.
+        var (line, column) = End(Encoding.Latin1.GetString(body, 0, zero < 0 ? body.Length : zero));
+
+        return Malformed(zero < 0 ? NoElementFound : InvalidToken, line, column);
+    }
+
+    /// <summary>
+    /// Whether the table maps a byte to a character of expat's syntax other than the byte's own, or the byte of one to
+    /// another character; expat refuses such a table.
+    /// </summary>
+    private static bool MovesExpatsSyntax(string table) =>
+        table
+            .Select((character, value) => (Character: character, Byte: (char)value))
+            .Where(pair => pair.Character != pair.Byte)
+            .Any(pair => ExpatsSyntax.Contains(pair.Character) || ExpatsSyntax.Contains(pair.Byte));
 
     /// <summary>
     /// The encoding expat takes from the first bytes, and the length of their byte order mark: UTF-16 from a byte order
@@ -109,14 +179,28 @@ internal static partial class XmlBody
     /// The 256 byte values as the codec of the name decodes them, each a character where the codec gives one per byte,
     /// or null when no codec has the name.
     /// </summary>
-    private static string? Table(string name) => Codec(name) is { } codec ? Decode(EveryByte, 0, codec) : null;
+    private static string? Table(string name)
+    {
+        if (Codec(name) is not { } codec)
+        {
+            return null;
+        }
+
+        char[] table = [.. Decode(EveryByte, 0, codec)];
+        foreach (var (value, character) in PythonsReadings.GetValueOrDefault(codec.CodePage, []))
+        {
+            table[value] = character;
+        }
+
+        return new string(table);
+    }
 
     /// <summary>
     /// Python finds a codec by the name in lower case, each run of characters other than letters, digits and dots
     /// written as one <c>_</c>. .NET, which ignores case, is asked for the name as written, then for Python's form with
-    /// <c>-</c> for <c>_</c>, then for its own spelling of that form where it differs: <c>latin-1</c>, <c>utf8</c>
-    /// and <c>mac-roman</c> by name, <c>iso8859-</c> as <c>iso-8859-</c>, and <c>cp</c> as <c>windows-</c> or
-    /// <c>ibm</c>.
+    /// <c>-</c> for <c>_</c>, then for its own spelling of that form where it differs: a few names, such as
+    /// <c>latin-1</c>, <c>utf8</c> and <c>mac-roman</c>, <c>iso8859-</c> as <c>iso-8859-</c>, and <c>cp</c> as
+    /// <c>windows-</c> or <c>ibm</c>.
     /// </summary>
     private static Encoding? Codec(string name)
     {
@@ -180,6 +264,15 @@ internal static partial class XmlBody
         decoding.DecoderFallback = UndecodableFallback;
 
         return decoding.GetString(body, start, body.Length - start);
+    }
+
+    private static string Decode(byte[] body, int start, string table)
+    {
+        var characters = body
+            .Skip(start)
+            .Select(item => table[item]);
+
+        return string.Concat(characters);
     }
 
     /// <summary>

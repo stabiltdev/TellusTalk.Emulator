@@ -22,20 +22,21 @@ internal static partial class XmlBody
     private static readonly IReadOnlySet<string> DocumentScope = new HashSet<string>(StringComparer.Ordinal) { "xml" };
 
     /// <summary>
-    /// The four-byte starts of a UCS-4 body that the emulator refuses before the reader sees it: a byte order mark or
-    /// a <c>&lt;</c>, in each of UCS-4's four byte orders. Each holds U+0000 in every encoding expat reads, so none
-    /// starts a well-formed body.
+    /// The four-byte starts of a UCS-4 body, a byte order mark or a <c>&lt;</c> in each of UCS-4's four byte orders,
+    /// with the column of the U+0000 expat meets first: after the character it reads as UTF-16, a byte order mark
+    /// counted, and at once where it reads UTF-8. The reader names the <c>&lt;</c> before a U+0000, and the text it is
+    /// given has no byte order mark, so such a body is answered before it is decoded.
     /// </summary>
-    private static readonly byte[][] Ucs4Starts =
+    private static readonly (byte[] Start, int Column)[] Ucs4Starts =
     [
-        [0x00, 0x00, 0xFE, 0xFF],
-        [0xFF, 0xFE, 0x00, 0x00],
-        [0x00, 0x00, 0xFF, 0xFE],
-        [0xFE, 0xFF, 0x00, 0x00],
-        [0x00, 0x00, 0x00, 0x3C],
-        [0x3C, 0x00, 0x00, 0x00],
-        [0x00, 0x00, 0x3C, 0x00],
-        [0x00, 0x3C, 0x00, 0x00],
+        ([0x00, 0x00, 0xFE, 0xFF], 0),
+        ([0xFF, 0xFE, 0x00, 0x00], 1),
+        ([0x00, 0x00, 0xFF, 0xFE], 0),
+        ([0xFE, 0xFF, 0x00, 0x00], 1),
+        ([0x00, 0x00, 0x00, 0x3C], 0),
+        ([0x3C, 0x00, 0x00, 0x00], 1),
+        ([0x00, 0x00, 0x3C, 0x00], 0),
+        ([0x00, 0x3C, 0x00, 0x00], 1),
     ];
 
     /// <summary>The writer stops at the depth a JSON body is read to.</summary>
@@ -47,16 +48,18 @@ internal static partial class XmlBody
 
     public static XmlConversion Convert(byte[] body)
     {
-        // Expat reads a UCS-4 body as UTF-16 or UTF-8, and meets U+0000 at once.
-        if (Ucs4Starts.Any(start => body.AsSpan().StartsWith(start)))
+        foreach (var (start, column) in Ucs4Starts)
         {
-            return Malformed(InvalidToken, 1, 0);
+            if (body.AsSpan().StartsWith(start))
+            {
+                return Malformed(InvalidToken, 1, column);
+            }
         }
 
         return ReadInItsEncoding(body);
     }
 
-    /// <summary>The reader is given text, so the encoding a declaration names never changes how it reads the body.</summary>
+    /// <summary>The reader is given text, so an encoding a declaration names never changes how it reads.</summary>
     private static XmlConversion Parse(string text)
     {
         using var input = new BodyReader(text);

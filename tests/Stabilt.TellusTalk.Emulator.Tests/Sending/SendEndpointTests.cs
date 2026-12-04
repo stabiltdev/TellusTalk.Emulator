@@ -174,7 +174,7 @@ public sealed class SendEndpointTests
     }
 
     [Fact]
-    public async Task A_declaration_of_another_encoding_than_the_bytes_is_answered_500()
+    public async Task A_declaration_of_another_encoding_than_the_bytes_is_answered_500_with_expats_text()
     {
         await using var emulator = new EmulatorFactory();
 
@@ -182,7 +182,26 @@ public sealed class SendEndpointTests
 
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
         response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
-        (await Body(response)).Should().StartWith("not well-formed (invalid token): ");
+        (await Body(response)).Should().Be("encoding specified in XML declaration is incorrect: line 1, column 30");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("x-no-such-encoding", "unknown encoding: x-no-such-encoding")]
+    [InlineData("utf-32", "multi-byte encodings are not supported")]
+    public async Task An_encoding_K8_cannot_read_is_answered_500_with_Pythons_text_and_nothing_is_caught(
+        string declared,
+        string text)
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            XmlBodyTests.Declaring(declared, "Probe"),
+            contentType: "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be(text);
         Store(emulator).List().Should().BeEmpty();
     }
 
@@ -200,7 +219,7 @@ public sealed class SendEndpointTests
     }
 
     [Fact]
-    public async Task A_UTF_32_body_is_answered_500_and_nothing_is_caught()
+    public async Task A_UTF_32_body_is_answered_500_at_its_first_U_0000_and_nothing_is_caught()
     {
         await using var emulator = new EmulatorFactory();
 
@@ -210,7 +229,7 @@ public sealed class SendEndpointTests
 
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
         response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
-        (await Body(response)).Should().Be("not well-formed (invalid token): line 1, column 0");
+        (await Body(response)).Should().Be("not well-formed (invalid token): line 1, column 1");
         Store(emulator).List().Should().BeEmpty();
     }
 
