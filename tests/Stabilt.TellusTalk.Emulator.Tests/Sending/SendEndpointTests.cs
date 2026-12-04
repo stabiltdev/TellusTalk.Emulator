@@ -297,6 +297,28 @@ public sealed class SendEndpointTests
         Store(emulator).List().Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("sms_flash", "<to>sms:+46701740683</to><text>Probe XS3</text>")]
+    [InlineData("sms_single_thread", "<to>sms:+46701740684</to><text>Probe XS4</text>")]
+    public async Task An_XML_flag_of_yes_is_caught_with_a_warning_that_TellusTalks_reading_is_unknown(
+        string field,
+        string fields)
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            $"<root>{fields}<{field}>yes</{field}></root>",
+            contentType: "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/xml");
+        Store(emulator).List().Should().ContainSingle().Which.Warnings.Should().Equal(new Warning(
+            WarningCodes.WrongJsonType,
+            field,
+            $"'{field}' should be true or false; TellusTalk accepts the request, " +
+            "but how it reads the value is unknown."));
+    }
+
     [Fact]
     public async Task A_fraction_in_sms_max_parts_is_caught_with_its_whole_part_as_the_count()
     {

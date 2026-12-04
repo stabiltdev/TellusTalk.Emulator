@@ -112,8 +112,8 @@ internal static class SendRequestReader
     }
 
     /// <summary>
-    /// The fields <see cref="XmlBody"/> converts an XML body into. XML has nothing but text, so a string is no wrong
-    /// type there.
+    /// The fields <see cref="XmlBody"/> converts an XML body into. XML has nothing but text, so a string the emulator
+    /// reads as a number or a flag is no wrong type there.
     /// </summary>
     public static ReadResult ReadXml(JsonElement fields) => ReadObject(fields, valuesAreText: true);
 
@@ -412,15 +412,23 @@ internal static class SendRequestReader
             else if (SendRequestRules.Shapes.TryGetValue(name, out var expected) &&
                 value.ValueKind != JsonValueKind.Null &&
                 !Matches(expected, value) &&
-                !(valuesAreText && IsNumberOrBooleanAsText(expected, value)))
+                !(valuesAreText && IsReadAsText(expected, value)))
             {
                 yield return new Warning(WarningCodes.WrongJsonType, name, WrongTypeText(name, value, expected));
             }
         }
     }
 
-    private static bool IsNumberOrBooleanAsText(JsonShape shape, JsonElement value) =>
-        shape is JsonShape.Number or JsonShape.Boolean && value.ValueKind == JsonValueKind.String;
+    /// <summary>
+    /// The strings the emulator reads as a number or a flag: a count the rules let through is one <c>int()</c> reads,
+    /// and a flag is read from <c>"true"</c> and <c>"false"</c> only.
+    /// </summary>
+    private static bool IsReadAsText(JsonShape shape, JsonElement value) => shape switch
+    {
+        JsonShape.Number => value.ValueKind == JsonValueKind.String,
+        JsonShape.Boolean => IsString(value, "true") || IsString(value, "false"),
+        _ => false,
+    };
 
     private static string WrongTypeText(string name, JsonElement value, JsonShape expected)
     {

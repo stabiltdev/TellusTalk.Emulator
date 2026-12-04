@@ -269,8 +269,9 @@ element holding elements an object; and any other element its text as a string, 
 as TellusTalk stripped `text`. Attributes are ignored. From there it is read as that JSON, with strings where JSON has
 numbers and booleans: a whole number in `sms_max_parts` counts, as TellusTalk was seen to count one, and `"true"` in
 `sms_flash` sends a flash SMS, as it does in JSON. Such a string carries no `wrong-json-type` warning, since XML has
-nothing but text; a list or an object where a string is due carries one. It is refused as that JSON is, such as with
-`key: text is of type list expected (str)` for two `text` elements.
+nothing but text. A flag other than `true` or `false`, such as `<sms_flash>yes</sms_flash>`, which TellusTalk accepts
+without its reading being known, carries one, and so does a list or an object where a string is due. It is refused as
+that JSON is, such as with `key: text is of type list expected (str)` for two `text` elements.
 
 The encoding comes from the byte order mark or the XML declaration, such as
 `<?xml version="1.0" encoding="ISO-8859-1"?>`, and without either is UTF-16 if the body starts with `<` in UTF-16, else

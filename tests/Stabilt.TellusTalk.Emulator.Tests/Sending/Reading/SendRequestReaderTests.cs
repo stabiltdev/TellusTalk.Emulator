@@ -856,6 +856,34 @@ public sealed class SendRequestReaderTests
         request.MaxParts.Should().Be(1);
     }
 
+    [Theory]
+    [InlineData("sms_flash", "true")]
+    [InlineData("sms_flash", "false")]
+    [InlineData("sms_single_thread", "true")]
+    [InlineData("sms_single_thread", "false")]
+    public void An_XML_bodys_flag_of_true_or_false_is_not_warned_about(string field, string value)
+    {
+        AcceptedXml($$"""{"to":"sms:+46701740605","text":"Hej","{{field}}":"{{value}}"}""")
+            .Warnings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("sms_flash", "yes")]
+    [InlineData("sms_flash", "True")]
+    [InlineData("sms_flash", "")]
+    [InlineData("sms_single_thread", "yes")]
+    public void An_XML_bodys_flag_other_than_true_or_false_is_warned_about_as_read_in_a_way_unknown(
+        string field,
+        string value)
+    {
+        AcceptedXml($$"""{"to":"sms:+46701740605","text":"Hej","{{field}}":"{{value}}"}""")
+            .Warnings.Should().Equal(new Warning(
+                WarningCodes.WrongJsonType,
+                field,
+                $"'{field}' should be true or false; TellusTalk accepts the request, " +
+                "but how it reads the value is unknown."));
+    }
+
     [Fact]
     public void An_XML_bodys_list_where_a_string_is_due_is_warned_about()
     {

@@ -500,8 +500,9 @@ is settled when someone observes the real thing.
 - How K8 counts what it takes in `sms_max_parts` other than a whole number, such as `"2"` in JSON, `1.5` or `true`; the
   emulator counts what `int()` gives, `2`, `1` and `1`, and `false` as `0`, below the specification's minimum, so the
   user's Max number of parts applies. A count beyond the range of a 32-bit integer it reads as the nearest one.
-- Whether K8 reads `"true"` in `sms_single_thread` as true; the emulator does, as K8 sent `"true"` in `sms_flash` as
-  flash.
+- Whether K8 reads `"true"` in `sms_single_thread` as true, and how it reads another string, such as
+  `<sms_single_thread>yes</sms_single_thread>`, which it accepts; the emulator reads `"true"` as true, as K8 sent
+  `"true"` in `sms_flash` as flash, and any other string as false.
 - Whether the refusals and server errors of 2026-11-17 carry the headers of every other answer; the emulator gives
   them those headers, as K8's sender refusals were seen to carry them.
 - Whether `sms_format` stands in for an `sms_character_set` that is `null`, as it does for one that is absent; the
@@ -579,8 +580,8 @@ is settled when someone observes the real thing.
 - Whether a phone shows only the first 11 characters of a longer name that the user's Sender setting Text gives, and
   how it counts a character outside the GSM alphabet; the emulator cuts a name from `sms_originator_text`, `subject` or
   that setting to its first 11 code points, and never what a number field, a Number setting or the reply number gives.
-- Whether K8 sends another value of `sms_flash` as flash, such as `1`, which it accepts, `"True"` or `"yes"`; the
-  emulator marks `true` and `"true"` only.
+- Whether K8 sends another value of `sms_flash` as flash, such as `1` or `<sms_flash>yes</sms_flash>`, both of which
+  it accepts, or `"True"` or `"yes"`; the emulator marks `true` and `"true"` only.
 - How TellusTalk treats the other rules the warnings cover.
 - Which values a report's status takes besides `txtDELIVERED`, `txtDELIVERY_FAILED` and `txtBLOCKED`, and what
   TellusTalk's preliminary report is; the emulator sends those three, one report per message, whatever
