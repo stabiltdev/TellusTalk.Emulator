@@ -372,6 +372,7 @@
         @<text><section class="tt-request" aria-labelledby="request-title">
                 <div class="head">
                     <h3 id="request-title">Request</h3>
+                    <code class="content-type">@message.RequestContentType</code>
                     <fieldset class="tt-views" aria-label="How the request is shown">
                         <input type="radio" id="request-readable" name="request-view" value="readable" checked />
                         <label for="request-readable">Readable</label>
@@ -379,9 +380,20 @@
                         <label for="request-sent">As sent</label>
                     </fieldset>
                 </div>
-                <pre class="readable">@ReadableJson.Write(message.RawRequest, MaskedAddresses(message))</pre>
+                @if (IsXml(message))
+                {
+                    <p class="tt-sub readable">The fields as TellusTalk reads them from the XML.</p>
+                }
+                <pre class="readable">@ReadableRequest(message)</pre>
                 <pre class="sent">@message.RawRequest</pre>
             </section></text>;
+
+    private static bool IsXml(Message message) => BodyFormats.Of(message.RequestContentType) == BodyFormat.Xml;
+
+    /// <summary>The readable view is JSON, so an XML body is shown as the fields read from it.</summary>
+    private static string ReadableRequest(Message message) => IsXml(message)
+        ? ReadableJson.Write(JsonSerializer.SerializeToElement(message.Request.Fields), MaskedAddresses(message))
+        : ReadableJson.Write(message.RawRequest, MaskedAddresses(message));
 
     /// <summary>
     /// The readable view masks what the address list masks, for every send object of a list; As sent shows the request
@@ -397,9 +409,14 @@
                 address => address.WithHeaderValuesMasked(Mask),
                 StringComparer.Ordinal);
 
-    /// <summary>A list's body holds the other send objects' addresses too, which only reading it again gives.</summary>
+    /// <summary>
+    /// A JSON list's body holds the other send objects' addresses too, which only reading it again gives; an XML body
+    /// holds one send object.
+    /// </summary>
     private static IReadOnlyList<SendRequest> BodyRequests(Message message) =>
-        SendRequestReader.Read(message.RawRequest) is AcceptedList list ? list.Requests : [message.Request];
+        !IsXml(message) && SendRequestReader.Read(message.RawRequest) is AcceptedList list
+            ? list.Requests
+            : [message.Request];
 
     private static RenderFragment DeleteButton(Message message) =>
         @<button type="button" class="tt-btn" data-delete="@message.Id">Delete</button>;

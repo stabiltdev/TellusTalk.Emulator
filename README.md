@@ -43,11 +43,11 @@ It sends nothing onward. Its only outgoing calls are the delivery reports and th
 | Platform | K8, `k8api.tellustalk.com` | The legacy platform, `api.tellustalk.com`; the HTTP-GET API; e-mail-to-SMS |
 | API | `POST /send/v1` | K8's other APIs |
 | Channel | SMS, with every field the specification defines for it; e-mail, fax, MMS, voice and groups, caught and listed | A view of their own, reports and hold-back for e-mail, fax, MMS, voice and groups; `log:` addresses, secure messages, signatures and payments, which are refused |
-| Body | JSON, a list of send objects as one job, and TellusTalk's refusals of a body it does not read as a send | XML and form bodies |
+| Body | JSON and XML, a list of send objects as one job, and TellusTalk's refusals of a body it does not read as a send | Form bodies |
 | Delivery reports | JSON, XML or a form to http(s) URLs, automatically and on request | Reports by e-mail or SMS, other report formats, retries |
 | Replies | A reply to an SMS from a reply number, joined to the newest message as TellusTalk joins it and posted to `reply_to` | The e-mail TellusTalk sends for a message without `reply_to`; replies on other channels |
 | Storage | In memory | Persistence: a restart empties the lists |
-| Failures | TellusTalk's own `401` for missing credentials and, when a test arms it, for wrong ones, its `400` refusals of fields, its `500` for `attachments` and its `404` for another method or path, refusals of what the emulator cannot record, and a list of `4xx` and `5xx`, late if asked, for the next sends to any number or to one, on request | Dropped connections |
+| Failures | TellusTalk's own `401` for missing credentials and, when a test arms it, for wrong ones, its `400` refusals of fields, its `500` for `attachments` and for XML that is not well-formed, and its `404` for another method or path, refusals of what the emulator cannot record, and a list of `4xx` and `5xx`, late if asked, for the next sends to any number or to one, on request | Dropped connections |
 
 ## Running it
 
@@ -185,12 +185,14 @@ Assert.Empty(message.GetProperty("warnings").EnumerateArray());
 
 The emulator refuses:
 
-- a body TellusTalk does not read as a send, as TellusTalk answers it. JSON that does not parse, an empty body, and JSON
-  that is false by Python's truth test, such as `null` or `[]`, are read as an empty object, so they are refused for
-  their `to` below. JSON that is neither an object nor a list of objects, and a body of another type than JSON, XML or
-  a form, such as JSON sent as `text/plain`, are refused with `400` and the errors of TellusTalk's validator as
-  `application/json`, such as
-  `[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":"<Excluded bytes:len=71>"},{"type":"list_type","loc":["list[dict[any,any]]"],"msg":"Input should be a valid list","input":"<Excluded bytes:len=71>"}]`;
+- a body TellusTalk does not read as a send, as TellusTalk answers it. JSON that does not parse, an empty body that is
+  not XML, and JSON that is false by Python's truth test, such as `null` or `[]`, are read as an empty object, so they
+  are refused for their `to` below. JSON that is neither an object nor a list of objects, and a body of another type
+  than JSON, XML or a form, such as JSON sent as `text/plain`, are refused with `400` and the errors of TellusTalk's
+  validator as `application/json`, such as
+  `[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":"<Excluded bytes:len=71>"},{"type":"list_type","loc":["list[dict[any,any]]"],"msg":"Input should be a valid list","input":"<Excluded bytes:len=71>"}]`.
+  XML that is not well-formed is answered `500` with the text of Python's expat parser as `text/html`, such as
+  `no element found: line 1, column 84`;
 - what TellusTalk refuses, each with TellusTalk's own text as `text/html`: a request without credentials, or with
   malformed ones, with `401`; and with `400`, in this order:
   - a `to` or `text` that is absent, null or empty, `0` and `false` included (`key: to is missing or empty`), or of
@@ -216,8 +218,8 @@ The emulator refuses:
   (`'str' object has no attribute 'pop'`). A list of objects, as the specification has it, passes. It comes before the
   refusals of the fields after `text`;
 - what it cannot record, each with a `text/plain` body that begins `TellusTalk Emulator:` and says it is the
-  emulator's limit: an XML or form body (`415`); and with a `400`, recipient objects (the form secure messages and
-  signatures take) as `to` or in it, a `to` list holding something other than an address, and a `log:` recipient, which
+  emulator's limit: a form body (`415`); and with a `400`, recipient objects (the form secure messages and signatures
+  take) as `to` or in it, a `to` list holding something other than an address, and a `log:` recipient, which
   TellusTalk answers with a `log_href` the emulator cannot give.
 
 In a list of send objects, the first object refused refuses the list, with that object's answer, and nothing in the
@@ -257,12 +259,29 @@ A warning about the request, or about any of its recipients, is on every message
 on its SMS messages only. A test can assert that a message carries no warnings, and so catch what TellusTalk would let
 through.
 
+## XML bodies
+
+An XML body, sent as `application/xml` or `text/xml`, is converted into the fields of a JSON object: the root
+element's name ignored; each element in it a field named by its local name, as TellusTalk read elements in a default
+namespace, and an element with a declared prefix the same way by the emulator's choice; a repeated element a list; an
+element holding elements an object; and any other element its text as a string, stripped of the whitespace around it,
+as TellusTalk stripped `text`. Attributes are ignored. From there it is read as that JSON, with strings where JSON has
+numbers and booleans: a whole number in `sms_max_parts` counts, as TellusTalk was seen to count one, and `"true"` in
+`sms_flash` sends a flash SMS, as it does in JSON. Such a string carries no `wrong-json-type` warning, since XML has
+nothing but text; a list or an object where a string is due carries one. It is refused as that JSON is, such as with
+`key: text is of type list expected (str)` for two `text` elements.
+
+The encoding comes from the byte order mark or the XML declaration, such as
+`<?xml version="1.0" encoding="ISO-8859-1"?>`, and without either is UTF-16 if the body starts with `<` in UTF-16, else
+UTF-8; a message's `request` is the XML decoded. What TellusTalk was not seen doing with XML, and what the emulator does
+there, is in [k8-behaviour.md](docs/k8-behaviour.md).
+
 ## The answer
 
-A send the emulator takes is answered `200` with `application/json`, as TellusTalk answers it: `job_id` and
-`job_uuid`, the same id; `log_uuid`, that id again, only when the request has one recipient, since each of several gets
-a log id of its own; and `job_size`, the number of recipients, blocked ones included. Between them, each only when it
-has an entry, come the lists of what TellusTalk could not use, every entry `{"address": <as sent>, "error": <text>}`:
+A send the emulator takes is answered `200`, as TellusTalk answers it: `job_id` and `job_uuid`, the same id;
+`log_uuid`, that id again, only when the request has one recipient, since each of several gets a log id of its own;
+and `job_size`, the number of recipients, blocked ones included. Between them, each only when it has an entry, come
+the lists of what TellusTalk could not use, every entry `{"address": <as sent>, "error": <text>}`:
 
 - `invalid_report_to` and `invalid_reply_to`, before `log_uuid`: a `report_to` or `reply_to` that is no e-mail address,
   `sms:` number or http(s) URL, with `Unknown Address Type`. The rest of the request goes out.
@@ -270,6 +289,26 @@ has an entry, come the lists of what TellusTalk could not use, every entry `{"ad
 
 ```json
 {"job_id":"5d656a5cdafd11f1ba39a2551b38e481","job_uuid":"5d656a5cdafd11f1ba39a2551b38e481","log_uuid":"5d656a5cdafd11f1ba39a2551b38e481","invalid_recipients":[{"address":"sms:+4670174062X","error":"Number Not Numeric"}],"job_size":1}
+```
+
+The answer comes in the first of JSON, XML and a form that the request's `Accept` names, by quality, `text/xml`
+counting as XML, and otherwise in the format of the request's body; `*/*` names none of them. It is `application/json`,
+`application/xml` or `application/x-www-form-urlencoded`, without a charset. Refusals, server errors, the emulator's
+limits and armed failures keep their own answers whatever `Accept` names.
+
+In XML, without a declaration, the answer is `<root>` holding the members in their order, each list as an element per
+entry holding its fields, a character outside ASCII as a reference such as `&#229;`, and an empty value as an empty
+element such as `<address />`. The answer to one recipient:
+
+```xml
+<root><job_id>5d656a5cdafd11f1ba39a2551b38e481</job_id><job_uuid>5d656a5cdafd11f1ba39a2551b38e481</job_uuid><log_uuid>5d656a5cdafd11f1ba39a2551b38e481</log_uuid><job_size>1</job_size></root>
+```
+
+As a form, the members come with their names in alphabetical order, and each list as a pair per entry, written as
+Python's `json.dumps` writes it. The answer to one recipient:
+
+```text
+job_id=5d656a5cdafd11f1ba39a2551b38e481&job_size=1&job_uuid=5d656a5cdafd11f1ba39a2551b38e481&log_uuid=5d656a5cdafd11f1ba39a2551b38e481
 ```
 
 A JSON list of send objects is one job, answered as a send to all their recipients: `job_size` counts the recipients
@@ -480,7 +519,8 @@ A message:
   "warnings": [ { "code": "to-spaces-removed", "field": "to", "text": "…" } ],
   "reports": [ { "at": "2026-11-07T22:00:01+00:00", "status": "delivered", "target": "https://example.se/reports", "sent": true, "outcome": "200 OK", "failedReason": null } ],
   "replies": [],
-  "request": "<the body as it arrived>"
+  "request": "<the body as it arrived>",
+  "requestContentType": "application/json"
 }
 ```
 
@@ -490,6 +530,9 @@ A message:
   number has `duplicateOf` `null`. A report attempt's `status` may be `blocked`.
 - A single recipient's message takes the job's id; each of several recipients gets an id of its own in the same job.
   A message from a list of send objects has its own object's fields in `fields`, and the whole list in `request`.
+- `requestContentType` is the request's `Content-Type` as sent, such as `application/json; charset=utf-8`.
+- For an XML send, `fields` holds what TellusTalk read from it, each value a string, a list or an object, and `request`
+  the XML as decoded.
 - `channel` is `sms`, `email`, `fax`, `mms`, `voice` or `group`. For another channel than SMS, `to` is its address
   after the prefix, `text` is the request's `text` as sent, and `sender` and `parts` are `null`.
 - `sender.shown` is what the phone shows. A name over 11 characters, from `sms_originator_text`, `subject` or a Sender

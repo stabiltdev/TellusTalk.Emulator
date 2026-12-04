@@ -211,6 +211,17 @@ public sealed class MessageFactoryTests
     }
 
     [Fact]
+    public void A_whole_number_written_as_a_string_in_sms_max_parts_cuts_the_text()
+    {
+        var message = Create(Json(new { to = "sms:+46701740605", text = Welcome, sms_max_parts = "1" }))
+            .Messages.Single();
+
+        message.Text.Should().Be(Welcome[..160]);
+        message.Sms!.Parts.Count.Should().Be(1);
+        message.Warnings.Should().Contain(warning => warning.Code == WarningCodes.MaxPartsExceeded);
+    }
+
+    [Fact]
     public void Binary_content_needing_more_parts_than_allowed_is_kept_whole_with_a_warning()
     {
         var content = string.Concat(Enumerable.Repeat("41", 141));
@@ -352,7 +363,7 @@ public sealed class MessageFactoryTests
         var request = SendRequestReader.Read(document.RootElement).Should().BeOfType<Accepted>().Subject.Request;
         var factory = new MessageFactory(_time, Options.Create(options ?? new EmulatorOptions()));
 
-        return factory.Create([request], "tester", json);
+        return factory.Create([request], "tester", json, "application/json");
     }
 
     private SendJob CreateList(string json)
@@ -361,7 +372,7 @@ public sealed class MessageFactoryTests
         var requests = SendRequestReader.Read(document.RootElement).Should().BeOfType<AcceptedList>().Subject.Requests;
         var factory = new MessageFactory(_time, Options.Create(new EmulatorOptions()));
 
-        return factory.Create(requests, "tester", json);
+        return factory.Create(requests, "tester", json, "application/json");
     }
 
     private static string Json(object value) => JsonSerializer.Serialize(value);

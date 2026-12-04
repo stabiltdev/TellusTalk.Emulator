@@ -18,8 +18,12 @@ internal static class ReadableJson
     {
         using var document = JsonDocument.Parse(json);
 
-        return Write(document.RootElement, 0, replacements);
+        return Write(document.RootElement, replacements);
     }
+
+    /// <inheritdoc cref="Write(string, IReadOnlyDictionary{string, string})"/>
+    public static string Write(JsonElement element, IReadOnlyDictionary<string, string>? replacements = null) =>
+        Write(element, 0, replacements);
 
     public static string WriteOnOneLine(JsonElement element) => Write(element, null, null);
 

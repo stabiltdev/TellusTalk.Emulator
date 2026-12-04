@@ -900,6 +900,14 @@ pre {
   margin: 0;
 }
 
+/* The auto margin keeps the heading and the type together on the left of the switch. */
+.tt-request .head .content-type {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .tt-request pre,
 .tt-replies pre {
   overflow-x: auto;
@@ -949,7 +957,7 @@ pre {
 }
 
 .tt-request pre.sent,
-.tt-request:has(#request-sent:checked) pre.readable {
+.tt-request:has(#request-sent:checked) .readable {
   display: none;
 }
 

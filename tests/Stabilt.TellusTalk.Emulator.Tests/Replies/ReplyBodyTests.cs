@@ -82,7 +82,7 @@ public sealed class ReplyBodyTests
         var request = SendRequestReader.Read(document.RootElement).Should().BeOfType<Accepted>().Subject.Request;
 
         return new MessageFactory(TimeProvider.System, Options.Create(new EmulatorOptions()))
-            .Create([request], "tester", json)
+            .Create([request], "tester", json, "application/json")
             .Messages
             .Single();
     }

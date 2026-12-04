@@ -38,7 +38,7 @@ internal static class ReportXml
     /// ElementTree's default encoding is US-ASCII with each other character replaced by a decimal reference to its code
     /// point, names included. A lone surrogate, which Python's <c>json</c> can read from an escape, is referred to alone.
     /// </summary>
-    private static string Ascii(string xml)
+    internal static string Ascii(string xml)
     {
         var ascii = new StringBuilder(xml.Length);
         for (var index = 0; index < xml.Length;)
@@ -95,7 +95,7 @@ internal static class ReportXml
     }
 
     /// <summary>ElementTree escapes nothing but <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> in an element's text.</summary>
-    private static void Text(StringBuilder xml, string name, string? text)
+    internal static void Text(StringBuilder xml, string name, string? text)
     {
         if (string.IsNullOrEmpty(text))
         {

@@ -207,6 +207,40 @@ public sealed class ReadApiTests
         codes.Should().BeEquivalentTo(["to-spaces-removed", "unknown-field"]);
 
         newest.GetProperty("request").GetString().Should().Be(Detailed);
+        newest.GetProperty("requestContentType").GetString().Should().Be("application/json");
+    }
+
+    [Fact]
+    public async Task A_message_carries_its_content_type_as_sent()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(
+            emulator,
+            """{"to":"sms:+46701740605","text":"Hej"}""",
+            contentType: "application/json; charset=utf-8");
+
+        using var message = await Get(emulator, $"/api/messages/{id}");
+
+        message.RootElement.GetProperty("requestContentType").GetString().Should().Be(
+            "application/json; charset=utf-8");
+    }
+
+    [Fact]
+    public async Task An_XML_message_has_the_fields_TellusTalk_read_and_the_XML_as_its_request()
+    {
+        await using var emulator = new EmulatorFactory();
+        const string xml =
+            "<root><to>sms:+46701740605</to><text>Probe XML</text><sms_max_parts>1</sms_max_parts></root>";
+        using var response = await emulator.Send(xml, contentType: "application/xml");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var list = await Get(emulator, "/api/messages");
+
+        var message = list.RootElement.GetProperty("messages")[0];
+        message.GetProperty("fields").GetProperty("sms_max_parts").ValueKind.Should().Be(JsonValueKind.String);
+        message.GetProperty("fields").GetProperty("sms_max_parts").GetString().Should().Be("1");
+        message.GetProperty("request").GetString().Should().Be(xml);
+        message.GetProperty("requestContentType").GetString().Should().Be("application/xml");
     }
 
     [Fact]
@@ -794,9 +828,13 @@ public sealed class ReadApiTests
         return list.RootElement.GetProperty("messages")[0].Clone();
     }
 
-    private static async Task<string> Send(EmulatorFactory emulator, string json, string user = "tester")
+    private static async Task<string> Send(
+        EmulatorFactory emulator,
+        string json,
+        string user = "tester",
+        string contentType = "application/json")
     {
-        using var response = await emulator.Send(json, user);
+        using var response = await emulator.Send(json, user, contentType);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         using var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 

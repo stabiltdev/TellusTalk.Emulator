@@ -40,7 +40,10 @@ public sealed record CaughtMessage
 
     public IReadOnlyList<ReportAddress> ReplyTo { get; init; } = [];
 
-    /// <summary>The request's fields as they arrived, unknown ones and wrong JSON types included.</summary>
+    /// <summary>
+    /// The request's fields as TellusTalk read them: as they arrived in JSON, unknown ones and wrong JSON types
+    /// included, and as strings, lists and objects from an XML body.
+    /// </summary>
     public IReadOnlyDictionary<string, JsonElement> Fields { get; init; } = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
 
     public IReadOnlyList<MessageWarning> Warnings { get; init; } = [];
@@ -49,8 +52,11 @@ public sealed record CaughtMessage
 
     public IReadOnlyList<CaughtReply> Replies { get; init; } = [];
 
-    /// <summary>The request's body as it arrived.</summary>
+    /// <summary>The request's body as it arrived, an XML body decoded.</summary>
     public string Request { get; init; } = string.Empty;
+
+    /// <summary>The request's Content-Type header as sent.</summary>
+    public string RequestContentType { get; init; } = string.Empty;
 }
 
 /// <summary>The sender as the recipient's phone shows it.</summary>

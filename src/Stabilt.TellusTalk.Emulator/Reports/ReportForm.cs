@@ -32,7 +32,7 @@ internal static class ReportForm
     };
 
     /// <summary>Python's <c>quote_plus</c>: every character but letters, digits and <c>_.-~</c> escaped as UTF-8, and a space as <c>+</c>.</summary>
-    private static string QuotePlus(string value) => Uri
+    internal static string QuotePlus(string value) => Uri
         .EscapeDataString(value)
         .Replace("%20", "+", StringComparison.Ordinal);
 }

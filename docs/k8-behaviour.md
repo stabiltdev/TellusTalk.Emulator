@@ -358,6 +358,70 @@ for the sender fields.
   `"input":"<Excluded bytes:len=71>"`. So K8 did not read the body as JSON.
 - **2026-11-29:** the validator's refusals → no row in the admin's log.
 
+### XML bodies
+
+- **2026-11-29:** `<root>` holding `to`, `text` and `report_to` as elements, as `application/xml` → `200` with
+  `Content-Type: application/xml`, no charset, and
+  `<root><job_id>…</job_id><job_uuid>…</job_uuid><log_uuid>…</log_uuid><job_size>1</job_size></root>`: no declaration,
+  and the fields of a JSON answer in their order. The SMS went out and was reported as a JSON send is, with the JSON
+  report its `report_to` asked for.
+- **2026-12-04:** `application/xml; charset=utf-8` and `text/xml` → each read as XML and answered as
+  `application/xml`.
+- **2026-12-04:** a root element named `send` → read as `root` is.
+- **2026-12-04:** `<to>` twice and `<report_to>` twice → two recipients, answered with `job_size` `2` and without
+  `log_uuid`, and each reported to both addresses. `<text>` twice → `400` with `key: text is of type list expected
+  (str)`. So a repeated element is read as a list.
+- **2026-12-04:** `echo` holding `<probe>WX4</probe><n>1</n><flag>true</flag><none/><list>a</list><list>b</list>` → a
+  report whose `echo` was `{"probe": "WX4", "n": "1", "flag": "true", "none": "", "list": ["a", "b"]}`: each value a
+  string, an empty element `""`, a repeated element a list. `echo` holding text alone → that text.
+- **2026-12-04:** UTF-8 without a declaration, `<text>` holding spaces before and after, `&amp;` and a line break → a
+  report whose `text` had no spaces around it, `&`, and the line break.
+- **2026-12-04:** ISO-8859-1 under `<?xml version="1.0" encoding="ISO-8859-1"?>`, indented, with
+  `<![CDATA[Probe WX2: åäö & <b>CDATA</b>]]>` as the text → a report whose `text` was `Probe WX2: åäö & <b>CDATA</b>`.
+- **2026-12-04:** `<sms_max_parts>1</sms_max_parts>` beside 261 GSM characters → a report whose `text` was the first
+  160 and `quantity` `1`, so the string was read as a count.
+- **2026-12-04:** `<sms_header/>`, and `<text lang="sv">` → each accepted.
+- **2026-12-04:** `<root xmlns="urn:probe">` with `to` and `text` in that namespace → accepted, so a field in a
+  default namespace is named by its element's local name. `<x:to>` without a declaration of `x` → `500` with
+  `unbound prefix: line 1, column 6`, expat's error at the column where `<x:to` began; so K8 reads namespaces. An
+  element with a declared prefix was not sent.
+- **2026-12-04:** XML without `text` → `400` with `key: text is missing or empty`, as for JSON.
+- **2026-12-04:** XML without its closing tag → `500` with `Content-Type: text/html; charset=utf-8` and
+  `no element found: line 1, column 84`, the error of Python's expat parser, at the column where the body ended.
+- **2026-12-04:** a number K8 blocks beside another recipient, and `report_to` `not an address` →
+  `<root><job_id>…</job_id><job_uuid>…</job_uuid><invalid_report_to><address>not an address</address><error>Unknown Address Type</error></invalid_report_to><invalid_recipients><address>sms:+4670174067X</address><error>Number Not Numeric</error></invalid_recipients><job_size>2</job_size></root>`:
+  a list of one object as one element holding the object's fields.
+
+So K8 does not read XML as the Python library xmltodict does, which reads an empty element as `null` and an attribute
+into the element's value.
+
+### Form bodies
+
+- **2026-11-29:** `to`, `text` and `report_to` as `application/x-www-form-urlencoded` → `200` with that type, no
+  charset, and `job_id=…&job_size=1&job_uuid=…&log_uuid=…`, the names in alphabetical order. The SMS went out and was
+  reported as a JSON send is.
+- **2026-12-04:** `to` twice and `report_to` twice → two recipients, each reported to both addresses. `text` twice →
+  `400` with `key: text is of type list expected (str)`.
+- **2026-12-04:** `echo_probe=WF2&echo_n=1` → a report whose `echo` was `{"probe": "WF2", "n": "1"}`;
+  `echo={"probe": "WF3"}`, percent-escaped → `echo` as that text, a string.
+- **2026-12-04:** `sms_max_parts=1` beside 261 GSM characters → a report whose `text` was the first 160 and `quantity`
+  `1`.
+- **2026-12-04:** `%C3%A5%C3%A4%C3%B6`, `%2B` and `+` in the text → `åäö`, a plus and a space.
+- **2026-12-04:** `sms_header=` with no value → accepted; no `text` → `400` with `key: text is missing or empty`.
+- **2026-12-04:** a number K8 blocks beside another recipient, and `report_to=not+an+address` →
+  `invalid_recipients=%7B%22address%22%3A+%22sms%3A%2B4670174067X%22%2C+%22error%22%3A+%22Number+Not+Numeric%22%7D&invalid_report_to=%7B%22address%22%3A+%22not+an+address%22%2C+%22error%22%3A+%22Unknown+Address+Type%22%7D&job_id=…&job_size=2&job_uuid=…`:
+  each object of a list as `json.dumps` writes it.
+
+### Answers to XML and form bodies
+
+- **2026-12-04:** a JSON body with `Accept: application/xml` → the answer in XML; an XML body with
+  `Accept: application/json` → the answer in JSON. A request without `Accept`, and one with `Accept: */*`, was
+  answered in its body's format, XML or JSON.
+- **2026-12-04:** the refusals of XML and form bodies, `400` and `500` alike → `Content-Type: text/html;
+  charset=utf-8`, as for JSON. Every answer carried the headers of every other answer.
+- **2026-12-04:** the refusals of two `text` and of no `text`, in XML and as a form → a row each in the admin's log,
+  Blocked (1), with the refusal's text as `failed_reason`; the `500` of XML without its closing tag left none.
+
 ### Duplicates
 
 Observed with fresh test users sending to numbers from PTS's range for fiction, each with `report_to` on a local
@@ -418,6 +482,12 @@ is settled when someone observes the real thing.
   `sms_header`, a decimal or a boolean in `report_to` and `reply_to`, and in the counts any value but `null`, `"2"` and
   `"60"`. The emulator refuses every type but a string in `text` and `sms_header`, every value but a string, a list or
   an object in `to`, `report_to` and `reply_to`, and only `null` in the counts.
+- What K8 does with a whole number written as a string in a JSON body's `sms_max_parts`, which it accepts; the emulator
+  counts it, as K8 counted one in an XML body.
+- What K8 does with an `sms_max_parts` or `sms_validity_time` string that is empty or no whole number, such as an XML
+  body's `<sms_max_parts/>`; the emulator takes it without a count, and refuses only `null`.
+- Whether K8 reads `"true"` in `sms_single_thread` as true; the emulator does, as K8 sent `"true"` in `sms_flash` as
+  flash.
 - Whether the refusals and server errors of 2026-11-17 carry the headers of every other answer; the emulator gives
   them those headers, as K8's sender refusals were seen to carry them.
 - Whether `sms_format` stands in for an `sms_character_set` that is `null`, as it does for one that is absent; the
@@ -450,6 +520,30 @@ is settled when someone observes the real thing.
   type than JSON; the emulator reads each as an empty object, as K8 read JSON that does not parse.
 - What K8 does with a body of another type than JSON, XML, a form and `text/plain`, or without a type; the emulator
   hands its bytes to the validator, as K8 did for `text/plain`.
+- How K8 reads text beside child elements, a root without child elements, whitespace around a value other than
+  `text`, whitespace between CDATA sections, an element with a declared prefix, and one local name in two namespaces;
+  the emulator drops the text beside child elements, reads such a root as an empty object, strips every value as K8
+  stripped `text`, keeps the whitespace between CDATA sections, and names an element by its local name whatever its
+  prefix, so one local name in two namespaces is one repeated name, a list.
+- Whether K8 sends `<sms_flash>true</sms_flash>` as a flash SMS, as it sends `"true"` in JSON; the emulator does.
+- How K8 answers XML nested deeper than 65 elements, the root counted; the emulator reads it as an empty object, as it
+  reads the JSON body such XML becomes, nested deeper than 64 objects, so it is refused for its `to`.
+- Which error K8 gives for an empty XML body, and for XML that is not well-formed other than by an unexpected end or
+  an unbound prefix, such as a DTD, a reference to an entity that is not defined, content after the root element or a
+  byte that does not decode, and which column it gives after a character outside ASCII; the emulator answers an empty
+  body `no element found` at its end, as it answers a body that ends early, and the others
+  `not well-formed (invalid token)` at the place .NET's reader names, or at line 1, column 0 where it names none, such
+  as for a DTD. It counts columns in characters, a surrogate pair as one.
+- How K8 reads a declaration that names another encoding than the bytes', such as `utf-16` over UTF-8, and an encoding
+  other than UTF-8 and ISO-8859-1; the emulator answers the first `not well-formed (invalid token)`. It reads UTF-8,
+  UTF-16, ISO-8859-1 and US-ASCII, the encodings expat itself reads, and by its own choice answers any other, UTF-32
+  and windows-1252 among them, as not well-formed.
+- Whether K8 matches an XML type without regard to case, whether the `charset` of `Content-Type` weighs against the XML
+  declaration, and how it reads other XML types, such as `application/soap+xml`; the emulator matches without regard
+  to case, takes the encoding from the byte order mark, the declaration or the first bytes, never the `charset`, and
+  hands the bytes of another type to the validator, as for any other type.
+- What K8 does with `attachments` as elements; the emulator reads one element holding elements as an object and
+  several as a list, and answers them as it answers the same JSON.
 - How K8 writes a value in its validator's errors that is no ASCII string, such as a decimal or a letter such as `å`;
   the emulator writes it as it writes the answer to a send.
 - How K8 answers a list of one send object and a list whose objects have several recipients, and what its log shows
@@ -510,15 +604,20 @@ is settled when someone observes the real thing.
 - How K8 reads digits without `+` that begin with neither a single `0` nor `46`, such as `0046…` or another country's
   code, and whether a country code for local messages other than Sweden's changes a local number; the emulator keeps
   such a number as written, with the `to-not-digits` warning.
-- Where `invalid_recipients`, `invalid_report_to` and `invalid_reply_to` sit in an answer to several recipients, and
-  in which order the two address lists come when a request has both; the emulator keeps the places seen with one
-  recipient and writes `invalid_report_to` first.
+- In which order `invalid_report_to` and `invalid_reply_to` come when a request has both; the emulator writes
+  `invalid_report_to` first.
+- Which format K8 answers in for an `Accept` naming another type, several types or quality values, `text/xml`, or a
+  form; the emulator takes the first of JSON, XML (`text/xml` too) and a form the header names, by quality, and
+  otherwise the body's format.
+- How K8 writes a list of several objects in an XML or form answer, and characters outside ASCII and an empty value in
+  an XML answer; the emulator writes an element or a pair per object, characters outside ASCII as references, and an
+  empty value as an empty element such as `<address />`, as in an XML report.
 - Which `report_to` and `reply_to` addresses K8 lists besides one that is no address at all, such as an `sms:` number
   with a letter or a URL without a host, and with what error; the emulator lists every one that is no e-mail address,
   `sms:` number or http(s) URL, with `Unknown Address Type`.
-- How K8 writes characters outside ASCII in an answer's addresses; the emulator writes a letter such as `å` as it is,
-  as K8 was seen to write a `+`, and escapes some others as `\u` sequences, among them an emoji and a space other than
-  U+0020, such as U+00A0.
+- How K8 writes characters outside ASCII in a JSON answer's addresses; the emulator writes a letter such as `å` as
+  it is, as K8 was seen to write a `+`, and escapes some others as `\u` sequences, among them an emoji and a space other
+  than U+0020, such as U+00A0.
 - Whether a number K8 blocks counts for the duplicate rule, as an original or as a duplicate; the emulator does neither.
 - The report of a number K8 blocks as `txtNOT_A_NUMBER` or `txtMISSING_ADDRESS`, whether such a report carries `echo`
   and `subject`, and what its `failed_details` holds for a number written with spaces; the emulator writes the form

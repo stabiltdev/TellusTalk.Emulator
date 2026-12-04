@@ -9,6 +9,7 @@ namespace Stabilt.TellusTalk.Emulator.Messages;
 /// <param name="Text">What the recipient gets; for an SMS, what the phone shows, the header included.</param>
 /// <param name="Sms">Present exactly when <c>To.Channel</c> is <c>Sms</c>.</param>
 /// <param name="Warnings">The request's warnings and the message's own.</param>
+/// <param name="RequestContentType">The request's <c>Content-Type</c> header as sent.</param>
 internal sealed record Message(
     string Id,
     string JobId,
@@ -20,7 +21,8 @@ internal sealed record Message(
     SmsContent? Sms,
     SendRequest Request,
     IReadOnlyList<Warning> Warnings,
-    string RawRequest)
+    string RawRequest,
+    string RequestContentType)
 {
     /// <summary>The id of the earlier message this one duplicates, which held it back; <c>null</c> for a message that went out.</summary>
     public string? DuplicateOf { get; init; }

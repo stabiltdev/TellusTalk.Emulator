@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -5,6 +6,7 @@ using Stabilt.TellusTalk.Emulator.Messages;
 using Stabilt.TellusTalk.Emulator.Reports;
 using Stabilt.TellusTalk.Emulator.Requests;
 using Stabilt.TellusTalk.Emulator.Sending.Reading;
+using Stabilt.TellusTalk.Emulator.Tests.Sending.Reading;
 
 namespace Stabilt.TellusTalk.Emulator.Tests.Reports;
 
@@ -196,6 +198,25 @@ public sealed class DeliveryReportTests
         report.RootElement.GetProperty("echo").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
+    [Fact]
+    public void An_XML_sends_echo_is_reported_as_the_strings_K8_read()
+    {
+        var converted = XmlBody.Convert(Encoding.UTF8.GetBytes(XmlBodyTests.EchoAsElements))
+            .Should().BeOfType<ConvertedXml>().Subject;
+        var request = SendRequestReader.ReadXml(converted.Fields).Should().BeOfType<Accepted>().Subject.Request;
+        var message = new MessageFactory(_time, Options.Create(new EmulatorOptions()))
+            .Create([request], "tester", converted.Text, "application/xml")
+            .Messages
+            .Single();
+
+        var report = DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow());
+
+        PythonJson.Dumps(report.Post().Fields).Should().Contain(
+            """
+            "echo": {"probe": "WX4", "n": "1", "flag": "true", "none": "", "list": ["a", "b"]}
+            """);
+    }
+
     private Message Message(string json)
     {
         using var document = JsonDocument.Parse(json);
@@ -203,7 +224,7 @@ public sealed class DeliveryReportTests
         var factory = new MessageFactory(_time, Options.Create(new EmulatorOptions()));
 
         return factory
-            .Create([request], "tester", json)
+            .Create([request], "tester", json, "application/json")
             .Messages
             .Single();
     }

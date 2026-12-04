@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Stabilt.TellusTalk.Emulator.Requests;
 
@@ -71,7 +72,7 @@ internal static class SendRequestReader
     {
         if (root.ValueKind == JsonValueKind.Object)
         {
-            return ReadObject(root);
+            return ReadObject(root, valuesAreText: false);
         }
 
         if (PythonText.IsFalse(root))
@@ -91,7 +92,7 @@ internal static class SendRequestReader
         List<SendRequest> requests = [];
         foreach (var item in root.EnumerateArray())
         {
-            var read = ReadObject(item);
+            var read = ReadObject(item, valuesAreText: false);
             if (read is not Accepted { Request: var request })
             {
                 return read;
@@ -103,7 +104,13 @@ internal static class SendRequestReader
         return new AcceptedList(requests);
     }
 
-    private static ReadResult ReadObject(JsonElement root)
+    /// <summary>
+    /// The fields <see cref="XmlBody"/> converts an XML body into. XML has nothing but text, so a string is no wrong
+    /// type there.
+    /// </summary>
+    public static ReadResult ReadXml(JsonElement fields) => ReadObject(fields, valuesAreText: true);
+
+    private static ReadResult ReadObject(JsonElement root, bool valuesAreText)
     {
         var body = root.Deserialize<SendRequestBody>()!;
         if (SendRequestRules.Refusal(body) is { } refusedByTellusTalk)
@@ -133,7 +140,7 @@ internal static class SendRequestReader
             fields[field.Name] = field.Value.Clone();
         }
 
-        warnings.AddRange(FieldWarnings(fields));
+        warnings.AddRange(FieldWarnings(fields, valuesAreText));
 
         var request = ReadRequest(recipients, body, fields, warnings);
 
@@ -172,9 +179,10 @@ internal static class SendRequestReader
             OriginatorText = ReadString(body.SmsOriginatorText),
             OriginatorNumber = ReadString(body.SmsOriginatorNumber),
             CharacterSet = ReadCharacterSet(body),
-            MaxParts = ReadInt(body.SmsMaxParts),
+            MaxParts = ReadCount(body.SmsMaxParts),
             Udh = ReadString(body.SmsUdh),
-            SingleThread = body.SmsSingleThread.ValueKind == JsonValueKind.True,
+            SingleThread = body.SmsSingleThread.ValueKind == JsonValueKind.True ||
+                IsString(body.SmsSingleThread, "true"),
             Flash = ReadFlash(body.SmsFlash),
             ScheduledSendTime = ReadString(body.ScheduledSendTime),
             ReportTo = reportTo,
@@ -383,7 +391,7 @@ internal static class SendRequestReader
     }
 
     /// <summary>In the order the fields arrived, so the warnings read the way the request does.</summary>
-    private static IEnumerable<Warning> FieldWarnings(Dictionary<string, JsonElement> fields)
+    private static IEnumerable<Warning> FieldWarnings(Dictionary<string, JsonElement> fields, bool valuesAreText)
     {
         foreach (var (name, value) in fields)
         {
@@ -396,20 +404,31 @@ internal static class SendRequestReader
             }
             else if (SendRequestRules.Shapes.TryGetValue(name, out var expected) &&
                 value.ValueKind != JsonValueKind.Null &&
-                !Matches(expected, value))
+                !Matches(expected, value) &&
+                !(valuesAreText && IsNumberOrBooleanAsText(expected, value)))
             {
                 yield return new Warning(WarningCodes.WrongJsonType, name, WrongTypeText(name, value, expected));
             }
         }
     }
 
+    private static bool IsNumberOrBooleanAsText(JsonShape shape, JsonElement value) =>
+        shape is JsonShape.Number or JsonShape.Boolean && value.ValueKind == JsonValueKind.String;
+
     private static string WrongTypeText(string name, JsonElement value, JsonShape expected)
     {
         var flashString = string.Equals(name, "sms_flash", StringComparison.Ordinal) &&
             (IsString(value, "true") || IsString(value, "false"));
+        var count = string.Equals(name, "sms_max_parts", StringComparison.Ordinal) &&
+            value.ValueKind == JsonValueKind.String
+                ? ReadCount(value)
+                : null;
         var reading = flashString
             ? $"TellusTalk reads the string \"{value.GetString()}\" as {value.GetString()}."
-            : "TellusTalk accepts the request, but how it reads the value is unknown.";
+            : count is not null
+                ? $"the emulator reads the string \"{value.GetString()}\" as {count}, " +
+                  "as TellusTalk was seen to read one in an XML body."
+                : "TellusTalk accepts the request, but how it reads the value is unknown.";
 
         return $"'{name}' should be {Description(expected)}; {reading}";
     }
@@ -446,6 +465,18 @@ internal static class SendRequestReader
         _ => value.GetRawText(),
     };
 
-    private static int? ReadInt(JsonElement value) =>
-        value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : null;
+    /// <summary>
+    /// K8 counted <c>&lt;sms_max_parts&gt;1&lt;/sms_max_parts&gt;</c> in an XML body; a string in JSON is read the same
+    /// way without having been seen. A string takes what Python's <c>int()</c> takes of a whole number.
+    /// </summary>
+    private static int? ReadCount(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Number => value.TryGetInt32(out var number) ? number : null,
+        JsonValueKind.String when int.TryParse(
+            value.GetString()!.Trim(),
+            NumberStyles.AllowLeadingSign,
+            CultureInfo.InvariantCulture,
+            out var count) => count,
+        _ => null,
+    };
 }
