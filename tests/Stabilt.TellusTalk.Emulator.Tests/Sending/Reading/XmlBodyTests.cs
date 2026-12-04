@@ -1,0 +1,355 @@
+using System.Text;
+using Stabilt.TellusTalk.Emulator.Sending.Reading;
+
+namespace Stabilt.TellusTalk.Emulator.Tests.Sending.Reading;
+
+public sealed class XmlBodyTests
+{
+    internal const string Unclosed =
+        "<root><to>sms:+46701740678</to><text>Probe WX14: XML without its closing tag.</text>";
+
+    internal const string UndeclaredPrefix =
+        "<root><x:to>sms:+46701740678</x:to><text>Probe WN2: a prefix that is not declared.</text></root>";
+
+    internal const string Latin1Declared =
+        "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n" +
+        "<root>\n" +
+        "  <to>sms:+46701740662</to>\n" +
+        "  <text><![CDATA[Probe WX2: åäö & <b>CDATA</b>]]></text>\n" +
+        "  <report_to>https://example.se/reports</report_to>\n" +
+        "</root>\n";
+
+    internal const string EchoAsElements =
+        "<root><to>sms:+46701740664</to><text>Probe WX4: echo as elements.</text>" +
+        "<echo><probe>WX4</probe><n>1</n><flag>true</flag><none/><list>a</list><list>b</list></echo></root>";
+
+    internal const string Utf16Declared =
+        "<?xml version=\"1.0\" encoding=\"utf-16\"?><root><to>sms:+46701740605</to><text>Probe UTF-16</text></root>";
+
+    private const string Utf32Probe = "<root><to>sms:+46701740605</to><text>Probe UTF-32 😀</text></root>";
+
+    /// <summary>Long enough that the reader's first read decodes a run of emoji, each two UTF-16 code units.</summary>
+    internal static readonly string LongElementOfEmoji =
+        $"<{new string('a', 3100)}>{string.Concat(Enumerable.Repeat("😀", 1000))}</{new string('a', 3100)}>";
+
+    [Fact]
+    public void The_roots_children_are_the_fields_in_order()
+    {
+        var fields = Fields("<root><to>sms:+46701740605</to><text>Hej</text></root>");
+
+        fields.Should().Be("""{"to":"sms:+46701740605","text":"Hej"}""");
+    }
+
+    [Fact]
+    public void The_roots_name_is_ignored()
+    {
+        var fields = Fields("<send><to>sms:+46701740605</to><text>Hej</text></send>");
+
+        fields.Should().Be("""{"to":"sms:+46701740605","text":"Hej"}""");
+    }
+
+    [Fact]
+    public void A_repeated_element_is_a_list_at_its_first_place()
+    {
+        Fields("<root><to>a</to><text>t</text><to>b</to></root>").Should().Be("""{"to":["a","b"],"text":"t"}""");
+    }
+
+    [Fact]
+    public void An_element_with_children_is_an_object_of_strings()
+    {
+        var echo = Converted(Encoding.UTF8.GetBytes(EchoAsElements)).Fields.GetProperty("echo");
+
+        echo.GetRawText().Should().Be("""{"probe":"WX4","n":"1","flag":"true","none":"","list":["a","b"]}""");
+    }
+
+    [Fact]
+    public void Text_is_stripped_and_its_references_decoded()
+    {
+        Text("<root><text>  Probe &amp; a line\nbreak  </text></root>").Should().Be("Probe & a line\nbreak");
+    }
+
+    [Fact]
+    public void An_element_holding_only_whitespace_is_an_empty_string()
+    {
+        Fields("<root><text> \t\n </text></root>").Should().Be("""{"text":""}""");
+    }
+
+    [Fact]
+    public void CDATA_is_read_with_the_text_beside_it()
+    {
+        Text("<root><text>a <![CDATA[<b>]]> c</text></root>").Should().Be("a <b> c");
+    }
+
+    [Fact]
+    public void Whitespace_between_CDATA_sections_is_part_of_the_text()
+    {
+        Text("<root><text><![CDATA[a]]> <![CDATA[b]]></text></root>").Should().Be("a b");
+    }
+
+    [Fact]
+    public void Attributes_comments_and_processing_instructions_are_ignored()
+    {
+        Fields("<root><text lang=\"sv\"><!-- c --><?pi x?>Hej</text></root>").Should().Be("""{"text":"Hej"}""");
+    }
+
+    [Fact]
+    public void Text_beside_child_elements_is_dropped()
+    {
+        Fields("<root><echo>x<a>1</a>y</echo></root>").Should().Be("""{"echo":{"a":"1"}}""");
+    }
+
+    [Fact]
+    public void A_root_without_child_elements_is_an_empty_object()
+    {
+        Fields("<root>text</root>").Should().Be("{}");
+    }
+
+    [Fact]
+    public void A_pretty_printed_body_drops_the_whitespace_between_elements()
+    {
+        var fields = Fields(
+            "<?xml version=\"1.0\"?>\r\n<root>\r\n  <to>a</to>\r\n  <text>one\r\ntwo</text>\r\n</root>\r\n");
+
+        fields.Should().Be("""{"to":"a","text":"one\ntwo"}""");
+    }
+
+    [Fact]
+    public void A_field_in_a_default_namespace_is_named_by_its_local_name()
+    {
+        Fields("<root xmlns=\"urn:probe\"><to>a</to><text>b</text></root>").Should().Be("""{"to":"a","text":"b"}""");
+    }
+
+    [Fact]
+    public void A_field_with_a_declared_prefix_is_named_by_its_local_name()
+    {
+        Fields("<root xmlns:p=\"urn:x\"><p:to>a</p:to></root>").Should().Be("""{"to":"a"}""");
+    }
+
+    [Fact]
+    public void A_prefix_declared_on_the_element_itself_is_bound()
+    {
+        Fields("<root><p:to xmlns:p=\"urn:x\">a</p:to></root>").Should().Be("""{"to":"a"}""");
+    }
+
+    [Fact]
+    public void The_xml_prefix_is_always_bound()
+    {
+        Fields("<root><text xml:lang=\"sv\">Hej</text></root>").Should().Be("""{"text":"Hej"}""");
+    }
+
+    [Fact]
+    public void A_declared_ISO_8859_1_body_is_read_and_its_text_decoded()
+    {
+        var converted = Converted(Encoding.Latin1.GetBytes(Latin1Declared));
+
+        converted.Fields.GetProperty("text").GetString().Should().Be("Probe WX2: åäö & <b>CDATA</b>");
+        converted.Text.Should().Be(Latin1Declared);
+    }
+
+    [Fact]
+    public void The_text_of_a_UTF_8_body_is_the_body()
+    {
+        const string xml = "<root><to>sms:+46701740605</to><text>Hej åäö</text></root>";
+
+        Converted(Encoding.UTF8.GetBytes(xml)).Text.Should().Be(xml);
+    }
+
+    [Fact]
+    public void A_byte_order_mark_is_not_part_of_the_text()
+    {
+        const string xml = "<root><to>sms:+46701740605</to><text>Hej åäö</text></root>";
+
+        Converted([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(xml)]).Text.Should().Be(xml);
+    }
+
+    [Fact]
+    public void A_body_nested_as_deep_as_a_JSON_body_is_read_keeps_its_fields()
+    {
+        var expected = string.Concat(Enumerable.Repeat("""{"a":""", 64)) + "\"x\"" + new string('}', 64);
+
+        Fields(Nested(65)).Should().Be(expected);
+    }
+
+    [Fact]
+    public void A_body_nested_deeper_than_a_JSON_body_is_read_is_an_empty_object()
+    {
+        var body = Nested(66);
+
+        var converted = Converted(Encoding.UTF8.GetBytes(body));
+
+        converted.Fields.GetRawText().Should().Be("{}");
+        converted.Text.Should().Be(body);
+    }
+
+    [Fact]
+    public void A_body_ending_before_its_document_is_no_element_found_at_the_end()
+    {
+        Error(Unclosed).Should().Be("no element found: line 1, column 84");
+    }
+
+    [Fact]
+    public void An_empty_body_is_no_element_found()
+    {
+        Error(string.Empty).Should().Be("no element found: line 1, column 0");
+    }
+
+    [Fact]
+    public void The_end_is_counted_on_the_last_line()
+    {
+        Error("<root>\n  <to>a</to>\n").Should().Be("no element found: line 3, column 0");
+    }
+
+    [Fact]
+    public void A_prefix_that_is_not_declared_is_unbound_at_its_elements_start()
+    {
+        Error(UndeclaredPrefix).Should().Be("unbound prefix: line 1, column 6");
+    }
+
+    [Fact]
+    public void A_prefix_that_is_not_declared_on_an_attribute_is_unbound_at_its_elements_start()
+    {
+        Error("<root><text x:lang=\"sv\">Hej</text></root>").Should().Be("unbound prefix: line 1, column 6");
+    }
+
+    [Fact]
+    public void A_prefix_is_unbound_after_the_element_that_declared_it()
+    {
+        Error("<root><a xmlns:p=\"urn:x\"/><p:to>b</p:to></root>").Should().Be("unbound prefix: line 1, column 26");
+    }
+
+    [Fact]
+    public void A_declaration_without_a_root_is_no_element_found_at_the_end()
+    {
+        Error("<?xml version=\"1.0\"?>\n").Should().Be("no element found: line 2, column 0");
+    }
+
+    [Fact]
+    public void Content_after_the_root_element_is_an_invalid_token()
+    {
+        Error("<root/>x").Should().Be("not well-formed (invalid token): line 1, column 7");
+    }
+
+    [Fact]
+    public void The_end_counts_a_surrogate_pair_as_one_character()
+    {
+        Error("<root><text>😀</text>").Should().Be("no element found: line 1, column 20");
+    }
+
+    [Theory]
+    [InlineData("<root><text>😀</text><x:to>a</x:to></root>", "unbound prefix: line 1, column 20")]
+    [InlineData("<root><text>😀</text><to>a</root>", "not well-formed (invalid token): line 1, column 27")]
+    public void A_place_the_reader_names_counts_a_surrogate_pair_before_it_as_one_character(string xml, string error)
+    {
+        Error(xml).Should().Be(error);
+    }
+
+    [Fact]
+    public void A_byte_left_over_at_the_end_of_a_UTF_8_body_is_an_invalid_token_there()
+    {
+        var result = XmlBody.Convert([.. "<root/>"u8, 0xC3]);
+
+        result.Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 7"));
+    }
+
+    [Fact]
+    public void A_byte_left_over_at_the_end_of_a_UTF_16_body_is_an_invalid_token_there()
+    {
+        byte[] body = [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("<root/>"), 0x41];
+
+        XmlBody.Convert(body).Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 7"));
+    }
+
+    [Theory]
+    [InlineData("4C6FA794")]
+    [InlineData("EFBBBF80")]
+    [InlineData("80")]
+    public void A_body_the_reader_cannot_decode_from_its_first_bytes_is_an_invalid_token_at_its_start(string bytes)
+    {
+        var result = XmlBody.Convert(Convert.FromHexString(bytes));
+
+        result.Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 0"));
+    }
+
+    [Theory]
+    [InlineData(false, true, Utf32Probe)]
+    [InlineData(false, false, Utf32Probe)]
+    [InlineData(true, true, Utf32Probe)]
+    [InlineData(true, false, Utf32Probe)]
+    [InlineData(false, true, "<root><to>sms:+46701740605</to><text>Probe UTF-32</root>")]
+    [InlineData(false, false, "<root")]
+    public void A_UTF_32_body_is_an_invalid_token_at_its_start(bool bigEndian, bool byteOrderMark, string xml)
+    {
+        var encoding = new UTF32Encoding(bigEndian, byteOrderMark);
+
+        var result = XmlBody.Convert([.. encoding.GetPreamble(), .. encoding.GetBytes(xml)]);
+
+        result.Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 0"));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_long_UTF_32_body_of_emoji_is_an_invalid_token_at_its_start(bool bigEndian, bool byteOrderMark)
+    {
+        var encoding = new UTF32Encoding(bigEndian, byteOrderMark);
+
+        var result = XmlBody.Convert([.. encoding.GetPreamble(), .. encoding.GetBytes(LongElementOfEmoji)]);
+
+        result.Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 0"));
+    }
+
+    [Theory]
+    [InlineData("utf-32")]
+    [InlineData("utf-8")]
+    public void A_body_declaring_UTF_32_is_an_invalid_token_at_its_start(string encodingName)
+    {
+        var encoding = Encoding.GetEncoding(encodingName);
+        var body = encoding.GetBytes("<?xml version=\"1.0\" encoding=\"utf-32\"?>" + Utf32Probe);
+
+        XmlBody.Convert(body).Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 0"));
+    }
+
+    [Theory]
+    [InlineData("ucs-4", "utf-8", false)]
+    [InlineData("UCS-4", "utf-16", true)]
+    public void A_body_declaring_UCS_4_is_an_invalid_token_at_its_start(
+        string declared,
+        string encodingName,
+        bool byteOrderMark)
+    {
+        var encoding = Encoding.GetEncoding(encodingName);
+        var xml = $"<?xml version=\"1.0\" encoding=\"{declared}\"?>{Utf32Probe}";
+        byte[] mark = byteOrderMark ? encoding.GetPreamble() : [];
+
+        var result = XmlBody.Convert([.. mark, .. encoding.GetBytes(xml)]);
+
+        result.Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 0"));
+    }
+
+    [Theory]
+    [InlineData("<root><to>a</root>")]
+    [InlineData("<!DOCTYPE root [<!ENTITY x SYSTEM \"file:///c:/windows/win.ini\">]><root><text>&x;</text></root>")]
+    [InlineData(Utf16Declared)]
+    [InlineData("<root><text>&foo;</text></root>")]
+    [InlineData("<root><text lang=\"&foo;\">Hej</text></root>")]
+    public void Other_xml_that_is_not_well_formed_is_an_invalid_token(string xml)
+    {
+        Error(xml).Should().MatchRegex(@"^not well-formed \(invalid token\): line 1, column \d+$");
+    }
+
+    private static ConvertedXml Converted(byte[] body) => XmlBody.Convert(body).Should().BeOfType<ConvertedXml>().Which;
+
+    private static string Fields(string xml) => Converted(Encoding.UTF8.GetBytes(xml)).Fields.GetRawText();
+
+    private static string? Text(string xml) =>
+        Converted(Encoding.UTF8.GetBytes(xml)).Fields.GetProperty("text").GetString();
+
+    /// <summary>Elements named <c>a</c>, each inside the one before, the innermost holding <c>x</c>.</summary>
+    private static string Nested(int depth) =>
+        string.Concat(Enumerable.Repeat("<a>", depth)) + "x" + string.Concat(Enumerable.Repeat("</a>", depth));
+
+    private static string Error(string xml) =>
+        XmlBody.Convert(Encoding.UTF8.GetBytes(xml)).Should().BeOfType<MalformedXml>().Which.Error;
+}
