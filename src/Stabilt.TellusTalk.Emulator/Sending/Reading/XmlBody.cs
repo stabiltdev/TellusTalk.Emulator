@@ -23,9 +23,10 @@ internal static partial class XmlBody
 
     /// <summary>
     /// The four-byte starts of a UCS-4 body, a byte order mark or a <c>&lt;</c> in each of UCS-4's four byte orders,
-    /// with the column of the U+0000 expat meets first: after the character it reads as UTF-16, a byte order mark
-    /// counted, and at once where it reads UTF-8. The reader names the <c>&lt;</c> before a U+0000, and the text it is
-    /// given has no byte order mark, so such a body is answered before it is decoded.
+    /// with the column of the U+0000 expat meets first. Expat reads each as UTF-16, so it meets one after a byte order
+    /// mark or a <c>&lt;</c>, the mark counted, and at once where the body starts <c>00 00</c>. The reader names the
+    /// <c>&lt;</c> before a U+0000, and the text it is given has no byte order mark, so such a body is answered before
+    /// it is decoded.
     /// </summary>
     private static readonly (byte[] Start, int Column)[] Ucs4Starts =
     [

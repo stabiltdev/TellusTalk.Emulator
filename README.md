@@ -273,7 +273,7 @@ nothing but text; a list or an object where a string is due carries one. It is r
 `key: text is of type list expected (str)` for two `text` elements.
 
 The encoding comes from the byte order mark or the XML declaration, such as
-`<?xml version="1.0" encoding="windows-1252"?>`, and without either is UTF-16 if the body starts with `<` in UTF-16,
+`<?xml version="1.0" encoding="windows-1252"?>`, and without either is UTF-16 if one of the first two bytes is `00`,
 else UTF-8. A declaration names UTF-8, UTF-16, UTF-16BE, UTF-16LE, ISO-8859-1 or US-ASCII, which Python's expat reads
 itself, or an encoding of one byte per character that Python has a codec for and .NET also resolves, read a byte at a
 time as that codec decodes it; so `utf8`, which is not expat's name for UTF-8, reads ASCII alone. Another encoding is

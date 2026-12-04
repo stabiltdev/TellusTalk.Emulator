@@ -225,6 +225,19 @@ public sealed class XmlBodyTests
         Converted(Encoding.Unicode.GetBytes(xml)).Text.Should().Be(xml);
     }
 
+    [Theory]
+    [InlineData(false, "\n<root><to>x</to><text>Hej</text></root>")]
+    [InlineData(true, "\n<root><to>x</to><text>Hej</text></root>")]
+    [InlineData(false, " <r/>")]
+    public void A_UTF_16_body_without_a_byte_order_mark_is_known_by_a_byte_00_among_its_first_two(
+        bool bigEndian,
+        string xml)
+    {
+        var converted = Converted(new UnicodeEncoding(bigEndian, byteOrderMark: false).GetBytes(xml));
+
+        converted.Text.Should().Be(xml);
+    }
+
     [Fact]
     public void The_text_of_a_UTF_8_body_is_the_body()
     {

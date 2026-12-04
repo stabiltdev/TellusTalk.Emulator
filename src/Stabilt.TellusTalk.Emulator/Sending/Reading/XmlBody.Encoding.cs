@@ -141,16 +141,17 @@ internal static partial class XmlBody
             .Any(pair => ExpatsSyntax.Contains(pair.Character) || ExpatsSyntax.Contains(pair.Byte));
 
     /// <summary>
-    /// The encoding expat takes from the first bytes, and the length of their byte order mark: UTF-16 from a byte order
-    /// mark or a <c>&lt;</c> in either byte order, and UTF-8 from any other.
+    /// The encoding expat takes from the first bytes, and the length of their byte order mark: a byte order mark's
+    /// encoding; without one, UTF-16BE from a first byte <c>00</c> and UTF-16LE from a second, a <c>&lt;</c> in either
+    /// byte order among them; and UTF-8 from any other start.
     /// </summary>
     private static (Encoding Encoding, int Start) Detect(byte[] body) => body switch
     {
         [0xFE, 0xFF, ..] => (Encoding.BigEndianUnicode, 2),
         [0xFF, 0xFE, ..] => (Encoding.Unicode, 2),
-        [0x00, 0x3C, ..] => (Encoding.BigEndianUnicode, 0),
-        [0x3C, 0x00, ..] => (Encoding.Unicode, 0),
         [0xEF, 0xBB, 0xBF, ..] => (Encoding.UTF8, 3),
+        [0x00, _, ..] => (Encoding.BigEndianUnicode, 0),
+        [_, 0x00, ..] => (Encoding.Unicode, 0),
         _ => (Encoding.UTF8, 0),
     };
 

@@ -559,11 +559,12 @@ is settled when someone observes the real thing.
 - Which encodings K8 reads in an XML body beyond those seen. K8's answers read as Python's expat run by pyexpat:
   Python 3.10's pyexpat, with expat 2.5.0, gives K8's answer to each body under
   [Encodings of XML bodies](#encodings-of-xml-bodies), and gives the answers below, which the emulator follows. Expat
-  takes UTF-16 from a body that starts `FF FE`, `FE FF`, `3C 00` or `00 3C`, and UTF-8 from any other, a UTF-8 byte
-  order mark included, and reads UTF-8, UTF-16, UTF-16BE, UTF-16LE, ISO-8859-1 and US-ASCII itself, by those names
-  without regard to case. pyexpat reads any other name with Python's codec of that name, a byte at a time, when the
-  codec decodes the 256 byte values to 256 characters. So `utf8`, which is not expat's name for UTF-8, reads ASCII
-  alone, as Python's UTF-8 codec decodes no byte from `80` up on its own.
+  takes UTF-16 from a body that starts `FF FE` or `FE FF`, UTF-8 from one that starts `EF BB BF`, and otherwise
+  UTF-16BE from a first byte `00`, UTF-16LE from a second and UTF-8 from any other start; so a UTF-16 body without a
+  byte order mark that starts with whitespace is read. It reads UTF-8, UTF-16, UTF-16BE, UTF-16LE, ISO-8859-1 and
+  US-ASCII itself, by those names without regard to case. pyexpat reads any other name with Python's codec of that
+  name, a byte at a time, when the codec decodes the 256 byte values to 256 characters. So `utf8`, which is not
+  expat's name for UTF-8, reads ASCII alone, as Python's UTF-8 codec decodes no byte from `80` up on its own.
 - How K8 refuses an encoding other than those seen. pyexpat answers a name without a codec `unknown encoding: <name>`
   and a codec that does not give 256 characters `multi-byte encodings are not supported`, both without a place. One of
   expat's names over bytes of another width, and a UTF-16 name of the other byte order, are
@@ -575,8 +576,8 @@ is settled when someone observes the real thing.
   U+0100 up, such as U+65E5 in UTF-16LE, pyexpat stops elsewhere, at column 92, and the emulator at the first `00`,
   column 93.
 - How K8 answers UTF-32 other than UTF-32LE; the emulator answers `not well-formed (invalid token)` at the first U+0000
-  expat meets: at column 1 for a body that starts `FE FF 00 00` or `00 3C 00 00`, which expat reads as UTF-16, as it
-  read `FF FE 00 00` and `3C 00 00 00`, and at column 0 for one that starts `00 00`, which it reads as UTF-8.
+  expat meets, reading the body as UTF-16 by its first two bytes: at column 1 for a body that starts `FE FF 00 00` or
+  `00 3C 00 00`, as K8 answered `FF FE 00 00` and `3C 00 00 00`, and at column 0 for one that starts `00 00`.
 - Whether K8 counts a byte order mark as a column elsewhere than before a UTF-32 body's first U+0000, where its column
   1 shows it counted one. pyexpat counts it at a declaration's name, at the invalid token after a switch to a codec's
   table and in `no element found` at the end of such a body; the emulator counts it where it finds the place itself,
