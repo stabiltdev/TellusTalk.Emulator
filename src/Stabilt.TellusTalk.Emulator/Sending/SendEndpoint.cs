@@ -1,4 +1,3 @@
-using System.Net.Http.Headers;
 using System.Text;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -14,8 +13,8 @@ namespace Stabilt.TellusTalk.Emulator.Sending;
 /// <summary>TellusTalk's own K8 send API, at the path TellusTalk serves it.</summary>
 internal sealed class SendEndpoint : IEndpoint
 {
-    private const string NotJson =
-        "TellusTalk Emulator: the emulator takes JSON bodies only. TellusTalk itself also takes XML and form bodies.";
+    private const string NotJsonOrXml =
+        "TellusTalk Emulator: the emulator takes JSON and XML bodies only. TellusTalk itself also takes form bodies.";
 
     // The headers' filter comes first, so the answer to a failure carries the headers too.
     public RouteHandlerBuilder Map(IEndpointRouteBuilder builder) => builder
@@ -26,8 +25,8 @@ internal sealed class SendEndpoint : IEndpoint
 
     /// <summary>
     /// Reads the body itself rather than binding it, so that every refusal is TellusTalk's or names the emulator's
-    /// limit, and so the body is kept exactly as it arrived. Bound as a stream, the body is still unread when the
-    /// filters run.
+    /// limit, and so the body is kept exactly as it arrived, an XML body decoded in the encoding the parser used. Bound
+    /// as a stream, the body is still unread when the filters run.
     /// </summary>
     private static async Task<Results<
         SendAccepted,
@@ -46,21 +45,13 @@ internal sealed class SendEndpoint : IEndpoint
         HttpContext context,
         CancellationToken cancellationToken)
     {
-        var format = FormatOf(contentType);
-        if (format == BodyFormat.XmlOrForm)
+        var format = BodyFormats.Of(contentType);
+        if (format == BodyFormat.Form)
         {
-            return Refusals.EmulatorLimit(StatusCodes.Status415UnsupportedMediaType, NotJson);
+            return Refusals.EmulatorLimit(StatusCodes.Status415UnsupportedMediaType, NotJsonOrXml);
         }
 
-        using var buffer = new MemoryStream();
-        await body.CopyToAsync(buffer, cancellationToken);
-        buffer.Position = 0;
-        using var reader = new StreamReader(buffer, Encoding.UTF8);
-        var rawRequest = await reader.ReadToEndAsync(cancellationToken);
-
-        var read = format == BodyFormat.Json
-            ? SendRequestReader.Read(rawRequest)
-            : SendRequestReader.ReadUnparsed((int)buffer.Length);
+        var (read, rawRequest) = Read(format, await Bytes(body, cancellationToken));
 
         IReadOnlyList<SendRequest>? requests = read switch
         {
@@ -102,39 +93,49 @@ internal sealed class SendEndpoint : IEndpoint
         var job = factory.Create(requests, context.User.Identity!.Name!, rawRequest, contentType!);
         store.Add(job.Messages);
 
-        var answerFormat = AnswerFormats.Choose(context.Request.GetTypedHeaders().Accept, AnswerFormat.Json);
+        var answerFormat = AnswerFormats.Choose(
+            context.Request.GetTypedHeaders().Accept,
+            format == BodyFormat.Xml ? AnswerFormat.Xml : AnswerFormat.Json);
 
         return new SendAccepted(SendResponse.From(job, requests), answerFormat);
     }
 
+    private static async Task<byte[]> Bytes(Stream body, CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        await body.CopyToAsync(buffer, cancellationToken);
+
+        return buffer.ToArray();
+    }
+
     /// <summary>
-    /// The specification names JSON, XML and form bodies. K8 hands the bytes of any other to its validator, as it was
-    /// seen to for <c>text/plain</c>, and a body without a type is taken to go the same way.
+    /// The body read as its format says, and its text as a message keeps it: empty for a body of another type and for
+    /// XML that is not well-formed, which are refused.
     /// </summary>
-    private static BodyFormat FormatOf(string? contentType)
+    private static (ReadResult Read, string RawRequest) Read(BodyFormat format, byte[] body) => format switch
     {
-        if (!MediaTypeHeaderValue.TryParse(contentType, out var mediaType))
-        {
-            return BodyFormat.Unparsed;
-        }
+        BodyFormat.Json => ReadJson(body),
+        BodyFormat.Xml => ReadXml(body),
+        _ => (SendRequestReader.ReadUnparsed(body.Length), string.Empty),
+    };
 
-        if (Is(mediaType, "application/json"))
-        {
-            return BodyFormat.Json;
-        }
+    /// <summary>
+    /// A reader drops a byte order mark, which <see cref="Encoding.GetString(byte[])"/> would keep in the text.
+    /// </summary>
+    private static (ReadResult Read, string RawRequest) ReadJson(byte[] body)
+    {
+        using var stream = new MemoryStream(body);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var json = reader.ReadToEnd();
 
-        return Is(mediaType, "application/xml") || Is(mediaType, "application/x-www-form-urlencoded")
-            ? BodyFormat.XmlOrForm
-            : BodyFormat.Unparsed;
+        return (SendRequestReader.Read(json), json);
     }
 
-    private static bool Is(MediaTypeHeaderValue mediaType, string name) =>
-        string.Equals(mediaType.MediaType, name, StringComparison.OrdinalIgnoreCase);
-
-    private enum BodyFormat
+    /// <summary>K8 was seen to answer XML that is not well-formed with expat's error as a server error.</summary>
+    private static (ReadResult Read, string RawRequest) ReadXml(byte[] body) => XmlBody.Convert(body) switch
     {
-        Json,
-        XmlOrForm,
-        Unparsed,
-    }
+        ConvertedXml converted => (SendRequestReader.ReadXml(converted.Fields), converted.Text),
+        MalformedXml malformed => (new FailedInTellusTalk(malformed.Error), string.Empty),
+        var conversion => throw new InvalidOperationException($"The XML conversion '{conversion}' has no reading."),
+    };
 }

@@ -822,6 +822,51 @@ public sealed class PageTests
     }
 
     [Fact]
+    public async Task An_XML_request_is_shown_readable_as_the_fields_TellusTalk_read_and_as_sent_as_XML()
+    {
+        await using var emulator = new EmulatorFactory();
+        const string body = "<root><to>sms:+46701740605</to><text>Probe XML</text></root>";
+        await SendXml(emulator, body);
+
+        using var page = await Page(emulator);
+
+        var request = page.QuerySelector("#detail .tt-request")!;
+        request.QuerySelector("p.readable")!.TextContent.Should().Be(
+            "The fields as TellusTalk reads them from the XML.");
+        request.QuerySelector("pre.readable")!.TextContent.Should().Be(
+            """
+            {
+              "to": "sms:+46701740605",
+              "text": "Probe XML"
+            }
+            """.ReplaceLineEndings("\n"));
+        request.QuerySelector("pre.sent")!.TextContent.Should().Be(body);
+    }
+
+    [Fact]
+    public async Task The_readable_request_of_an_XML_send_masks_header_values()
+    {
+        await using var emulator = new EmulatorFactory();
+        const string body =
+            "<root><to>sms:+46701740605</to><text>Hej</text>" +
+            "<report_to>https:{\"headers\":{\"Authorization\":\"Basic dGVzdA==\"}}://example.se/reports</report_to>" +
+            "</root>";
+        await SendXml(emulator, body);
+
+        using var page = await Page(emulator);
+
+        page.QuerySelector("#detail .tt-request pre.readable")!.TextContent.Should().Be(
+            """
+            {
+              "to": "sms:+46701740605",
+              "text": "Hej",
+              "report_to": "https:{\"headers\":{\"Authorization\":\"••••••\"}}://example.se/reports"
+            }
+            """.ReplaceLineEndings("\n"));
+        page.QuerySelector("#detail .tt-request pre.sent")!.TextContent.Should().Be(body);
+    }
+
+    [Fact]
     public async Task The_readable_request_of_a_list_masks_the_header_values_of_every_send_object()
     {
         await using var emulator = new EmulatorFactory();
@@ -1074,6 +1119,12 @@ public sealed class PageTests
         using var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         return answer.RootElement.GetProperty("job_id").GetString()!;
+    }
+
+    private static async Task SendXml(EmulatorFactory emulator, string xml)
+    {
+        using var response = await emulator.Send(xml, contentType: "application/xml");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     private static async Task<Reply> Reply(EmulatorFactory emulator, string text)

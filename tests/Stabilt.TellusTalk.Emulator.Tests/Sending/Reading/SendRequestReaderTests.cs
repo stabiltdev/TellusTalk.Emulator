@@ -698,6 +698,28 @@ public sealed class SendRequestReaderTests
                 "as TellusTalk was seen to read one in an XML body."));
     }
 
+    [Fact]
+    public void An_XML_bodys_strings_in_number_and_boolean_fields_are_not_warned_about()
+    {
+        var request = AcceptedXml(
+            """
+            {"to":"sms:+46701740605","text":"Hej","sms_max_parts":"1","sms_flash":"true","sms_validity_time":"60"}
+            """);
+
+        request.Warnings.Should().NotContain(warning => warning.Code == WarningCodes.WrongJsonType);
+        request.Flash.Should().BeTrue();
+        request.MaxParts.Should().Be(1);
+    }
+
+    [Fact]
+    public void An_XML_bodys_list_where_a_string_is_due_is_warned_about()
+    {
+        var request = AcceptedXml("""{"to":"sms:+46701740605","text":"Hej","html":["a","b"]}""");
+
+        request.Warnings.Should().Contain(warning =>
+            warning.Code == WarningCodes.WrongJsonType && warning.Field == "html");
+    }
+
     [Theory]
     [InlineData("true", true)]
     [InlineData("\"true\"", true)]
@@ -838,4 +860,8 @@ public sealed class SendRequestReaderTests
 
     private static IReadOnlyList<SendRequest> AcceptedList(string json) =>
         Read(json).Should().BeOfType<AcceptedList>().Subject.Requests;
+
+    /// <summary>The fields as the XML conversion gives them, written as JSON.</summary>
+    private static SendRequest AcceptedXml(string fields) =>
+        SendRequestReader.ReadXml(JsonElement.Parse(fields)).Should().BeOfType<Accepted>().Subject.Request;
 }

@@ -520,6 +520,30 @@ is settled when someone observes the real thing.
   type than JSON; the emulator reads each as an empty object, as K8 read JSON that does not parse.
 - What K8 does with a body of another type than JSON, XML, a form and `text/plain`, or without a type; the emulator
   hands its bytes to the validator, as K8 did for `text/plain`.
+- How K8 reads text beside child elements, a root without child elements, whitespace around a value other than
+  `text`, whitespace between CDATA sections, an element with a declared prefix, and one local name in two namespaces;
+  the emulator drops the text beside child elements, reads such a root as an empty object, strips every value as K8
+  stripped `text`, keeps the whitespace between CDATA sections, and names an element by its local name whatever its
+  prefix, so one local name in two namespaces is one repeated name, a list.
+- Whether K8 sends `<sms_flash>true</sms_flash>` as a flash SMS, as it sends `"true"` in JSON; the emulator does.
+- How K8 answers XML nested deeper than 65 elements, the root counted; the emulator reads it as an empty object, as it
+  reads the JSON body such XML becomes, nested deeper than 64 objects, so it is refused for its `to`.
+- Which error K8 gives for an empty XML body, and for XML that is not well-formed other than by an unexpected end or
+  an unbound prefix, such as a DTD, a reference to an entity that is not defined, content after the root element or a
+  byte that does not decode, and which column it gives after a character outside ASCII; the emulator answers an empty
+  body `no element found` at its end, as it answers a body that ends early, and the others
+  `not well-formed (invalid token)` at the place .NET's reader names, or at line 1, column 0 where it names none, such
+  as for a DTD. It counts columns in characters, a surrogate pair as one.
+- How K8 reads a declaration that names another encoding than the bytes', such as `utf-16` over UTF-8, and an encoding
+  other than UTF-8 and ISO-8859-1; the emulator answers the first `not well-formed (invalid token)`. It reads UTF-8,
+  UTF-16, ISO-8859-1 and US-ASCII, the encodings expat itself reads, and by its own choice answers any other, UTF-32
+  and windows-1252 among them, as not well-formed.
+- Whether K8 matches an XML type without regard to case, whether the `charset` of `Content-Type` weighs against the XML
+  declaration, and how it reads other XML types, such as `application/soap+xml`; the emulator matches without regard
+  to case, takes the encoding from the byte order mark, the declaration or the first bytes, never the `charset`, and
+  hands the bytes of another type to the validator, as for any other type.
+- What K8 does with `attachments` as elements; the emulator reads one element holding elements as an object and
+  several as a list, and answers them as it answers the same JSON.
 - How K8 writes a value in its validator's errors that is no ASCII string, such as a decimal or a letter such as `å`;
   the emulator writes it as it writes the answer to a send.
 - How K8 answers a list of one send object and a list whose objects have several recipients, and what its log shows

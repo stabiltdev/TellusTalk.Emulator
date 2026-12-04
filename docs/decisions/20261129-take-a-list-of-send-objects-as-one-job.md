@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [ADR 20261204-read-an-xml-body-as-k8-converts-it](20261204-read-an-xml-body-as-k8-converts-it.md)
 date: 2026-11-29
 deciders: [Peter Hedberg]
 supersedes: [ADR 20261129-answer-a-body-k8-does-not-read-as-a-send-as-k8-does](20261129-answer-a-body-k8-does-not-read-as-a-send-as-k8-does.md)

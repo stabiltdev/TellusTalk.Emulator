@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Stabilt.TellusTalk.Emulator.Messages;
 using Stabilt.TellusTalk.Emulator.Requests;
+using Stabilt.TellusTalk.Emulator.Tests.Sending.Reading;
 using Stabilt.TellusTalk.Emulator.Tests.Support;
 
 namespace Stabilt.TellusTalk.Emulator.Tests.Sending;
@@ -14,6 +15,8 @@ public sealed class SendEndpointTests
     private const string Uuid1 = "^[0-9a-f]{12}1[0-9a-f]{3}[89ab][0-9a-f]{15}$";
 
     private const string Probe = """{"to":"sms:+46701740605","text":"Probe 1"}""";
+
+    private const string XmlProbe = "<root><to>sms:+46701740605</to><text>Probe XML</text></root>";
 
     private const string UnauthorizedText =
         "The server could not verify that you are authorized to access the URL requested. You either supplied the wrong " +
@@ -55,19 +58,203 @@ public sealed class SendEndpointTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
-    [Theory]
-    [InlineData("application/xml")]
-    [InlineData("application/x-www-form-urlencoded")]
-    public async Task An_XML_or_form_body_is_refused_as_the_emulators_limit(string contentType)
+    [Fact]
+    public async Task A_form_body_is_refused_as_the_emulators_limit()
     {
         await using var emulator = new EmulatorFactory();
 
-        using var response = await emulator.Send(Probe, contentType: contentType);
+        using var response = await emulator.Send(Probe, contentType: "application/x-www-form-urlencoded");
 
         response.StatusCode.Should().Be(HttpStatusCode.UnsupportedMediaType);
         response.Content.Headers.ContentType!.ToString().Should().Be("text/plain; charset=utf-8");
         (await Body(response)).Should().Be(
-            "TellusTalk Emulator: the emulator takes JSON bodies only. TellusTalk itself also takes XML and form bodies.");
+            "TellusTalk Emulator: the emulator takes JSON and XML bodies only. " +
+            "TellusTalk itself also takes form bodies.");
+    }
+
+    [Fact]
+    public async Task An_XML_send_is_caught_and_answered_in_XML_as_K8_answers_it()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(XmlProbe, contentType: "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/xml");
+        (await Body(response)).Should().MatchRegex(
+            "^<root><job_id>(?<id>[0-9a-f]{32})</job_id><job_uuid>\\k<id></job_uuid><log_uuid>\\k<id></log_uuid>" +
+            "<job_size>1</job_size></root>$");
+        var message = Store(emulator).List().Should().ContainSingle().Subject;
+        message.Text.Should().Be("Probe XML");
+        message.RawRequest.Should().Be(XmlProbe);
+        message.RequestContentType.Should().Be("application/xml");
+    }
+
+    [Theory]
+    [InlineData("text/xml")]
+    [InlineData("application/xml; charset=utf-8")]
+    [InlineData("APPLICATION/XML")]
+    public async Task Every_XML_type_is_read_as_XML(string contentType)
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(XmlProbe, contentType: contentType);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/xml");
+        Store(emulator).List().Should().ContainSingle().Which.Text.Should().Be("Probe XML");
+    }
+
+    [Fact]
+    public async Task An_XML_send_that_accepts_JSON_is_answered_in_JSON()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(XmlProbe, contentType: "application/xml", accept: "application/json");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/json");
+        (await Answer(response)).Should().Be("""{"job_id":"<id>","job_uuid":"<id>","log_uuid":"<id>","job_size":1}""");
+    }
+
+    [Fact]
+    public async Task Two_text_elements_are_refused_as_K8_refuses_a_list_of_text()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            "<root><to>sms:+46701740605</to><text>Probe one</text><text>Probe two</text></root>",
+            contentType: "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be("key: text is of type list expected (str)");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task XML_without_text_is_refused_as_K8_refuses_it()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            "<root><to>sms:+46701740605</to></root>",
+            contentType: "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be("key: text is missing or empty");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task XML_without_its_closing_tag_is_answered_500_with_expats_text_and_nothing_is_caught()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(XmlBodyTests.Unclosed, contentType: "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be("no element found: line 1, column 84");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_prefix_that_is_not_declared_is_answered_500_with_expats_text()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(XmlBodyTests.UndeclaredPrefix, contentType: "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be("unbound prefix: line 1, column 6");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_declaration_of_another_encoding_than_the_bytes_is_answered_500()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(XmlBodyTests.Utf16Declared, contentType: "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().StartWith("not well-formed (invalid token): ");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_body_the_reader_cannot_decode_from_its_first_bytes_is_answered_500_and_nothing_is_caught()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send([0x4C, 0x6F, 0xA7, 0x94], "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be("not well-formed (invalid token): line 1, column 0");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_UTF_32_body_is_answered_500_and_nothing_is_caught()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            Encoding.UTF32.GetBytes(XmlBodyTests.LongElementOfEmoji),
+            "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be("not well-formed (invalid token): line 1, column 0");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_ISO_8859_1_body_is_caught_with_its_text_and_request_decoded()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            Encoding.Latin1.GetBytes(XmlBodyTests.Latin1Declared),
+            "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var message = Store(emulator).List().Should().ContainSingle().Subject;
+        message.Text.Should().Be("Probe WX2: åäö & <b>CDATA</b>");
+        message.RawRequest.Should().Be(XmlBodyTests.Latin1Declared);
+    }
+
+    [Fact]
+    public async Task The_same_text_to_the_same_number_in_XML_after_JSON_is_held_back()
+    {
+        await using var emulator = new EmulatorFactory();
+        using var first = await emulator.Send("""{"to":"sms:+46701740605","text":"Probe XML"}""");
+
+        using var second = await emulator.Send(XmlProbe, contentType: "application/xml");
+
+        first.StatusCode.Should().Be(HttpStatusCode.OK);
+        second.StatusCode.Should().Be(HttpStatusCode.OK);
+        var held = Store(emulator).List(MessageState.Blocked).Should().ContainSingle().Subject;
+        held.RequestContentType.Should().Be("application/xml");
+        held.RawRequest.Should().Be(XmlProbe);
+    }
+
+    [Fact]
+    public async Task A_whole_number_in_sms_max_parts_counts_in_an_XML_send()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            "<root><to>sms:+46701740605</to><text>Probe parts</text><sms_max_parts>1</sms_max_parts></root>",
+            contentType: "application/xml");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Store(emulator).List().Should().ContainSingle().Which.Sms!.MaxParts.Should().Be(1);
     }
 
     [Theory]
@@ -156,7 +343,7 @@ public sealed class SendEndpointTests
 
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized, Probe, "application/json", null)]
-    [InlineData(HttpStatusCode.UnsupportedMediaType, Probe, "application/xml", "tester")]
+    [InlineData(HttpStatusCode.UnsupportedMediaType, Probe, "application/x-www-form-urlencoded", "tester")]
     [InlineData(HttpStatusCode.BadRequest, Probe, "text/plain", "tester")]
     [InlineData(HttpStatusCode.BadRequest, "[1]", "application/json", "tester")]
     [InlineData(HttpStatusCode.BadRequest, """{"to":"log:+46701740605","text":"Hej"}""", "application/json", "tester")]
@@ -165,6 +352,8 @@ public sealed class SendEndpointTests
     [InlineData(HttpStatusCode.BadRequest, """{"to":"sms:+46701740605","text":"Hej","subject":5}""", "application/json", "tester")]
     [InlineData(HttpStatusCode.InternalServerError, """{"to":"sms:+46701740605","text":"Hej","attachments":null}""", "application/json", "tester")]
     [InlineData(HttpStatusCode.OK, Probe, "application/json", "tester")]
+    [InlineData(HttpStatusCode.OK, XmlProbe, "application/xml", "tester")]
+    [InlineData(HttpStatusCode.InternalServerError, XmlBodyTests.Unclosed, "application/xml", "tester")]
     public async Task Every_answer_to_a_send_carries_TellusTalks_headers_and_a_content_length(
         HttpStatusCode status,
         string json,

@@ -226,6 +226,24 @@ public sealed class ReadApiTests
     }
 
     [Fact]
+    public async Task An_XML_message_has_the_fields_TellusTalk_read_and_the_XML_as_its_request()
+    {
+        await using var emulator = new EmulatorFactory();
+        const string xml =
+            "<root><to>sms:+46701740605</to><text>Probe XML</text><sms_max_parts>1</sms_max_parts></root>";
+        using var response = await emulator.Send(xml, contentType: "application/xml");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var list = await Get(emulator, "/api/messages");
+
+        var message = list.RootElement.GetProperty("messages")[0];
+        message.GetProperty("fields").GetProperty("sms_max_parts").ValueKind.Should().Be(JsonValueKind.String);
+        message.GetProperty("fields").GetProperty("sms_max_parts").GetString().Should().Be("1");
+        message.GetProperty("request").GetString().Should().Be(xml);
+        message.GetProperty("requestContentType").GetString().Should().Be("application/xml");
+    }
+
+    [Fact]
     public async Task Each_message_of_a_list_has_its_send_objects_fields_and_the_whole_body_as_its_request()
     {
         await using var emulator = new EmulatorFactory();

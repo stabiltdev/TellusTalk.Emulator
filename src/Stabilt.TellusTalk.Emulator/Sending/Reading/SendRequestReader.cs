@@ -72,7 +72,7 @@ internal static class SendRequestReader
     {
         if (root.ValueKind == JsonValueKind.Object)
         {
-            return ReadObject(root);
+            return ReadObject(root, valuesAreText: false);
         }
 
         if (PythonText.IsFalse(root))
@@ -92,7 +92,7 @@ internal static class SendRequestReader
         List<SendRequest> requests = [];
         foreach (var item in root.EnumerateArray())
         {
-            var read = ReadObject(item);
+            var read = ReadObject(item, valuesAreText: false);
             if (read is not Accepted { Request: var request })
             {
                 return read;
@@ -104,7 +104,13 @@ internal static class SendRequestReader
         return new AcceptedList(requests);
     }
 
-    private static ReadResult ReadObject(JsonElement root)
+    /// <summary>
+    /// The fields <see cref="XmlBody"/> converts an XML body into. XML has nothing but text, so a string is no wrong
+    /// type there.
+    /// </summary>
+    public static ReadResult ReadXml(JsonElement fields) => ReadObject(fields, valuesAreText: true);
+
+    private static ReadResult ReadObject(JsonElement root, bool valuesAreText)
     {
         var body = root.Deserialize<SendRequestBody>()!;
         if (SendRequestRules.Refusal(body) is { } refusedByTellusTalk)
@@ -134,7 +140,7 @@ internal static class SendRequestReader
             fields[field.Name] = field.Value.Clone();
         }
 
-        warnings.AddRange(FieldWarnings(fields));
+        warnings.AddRange(FieldWarnings(fields, valuesAreText));
 
         var request = ReadRequest(recipients, body, fields, warnings);
 
@@ -385,7 +391,7 @@ internal static class SendRequestReader
     }
 
     /// <summary>In the order the fields arrived, so the warnings read the way the request does.</summary>
-    private static IEnumerable<Warning> FieldWarnings(Dictionary<string, JsonElement> fields)
+    private static IEnumerable<Warning> FieldWarnings(Dictionary<string, JsonElement> fields, bool valuesAreText)
     {
         foreach (var (name, value) in fields)
         {
@@ -398,12 +404,16 @@ internal static class SendRequestReader
             }
             else if (SendRequestRules.Shapes.TryGetValue(name, out var expected) &&
                 value.ValueKind != JsonValueKind.Null &&
-                !Matches(expected, value))
+                !Matches(expected, value) &&
+                !(valuesAreText && IsNumberOrBooleanAsText(expected, value)))
             {
                 yield return new Warning(WarningCodes.WrongJsonType, name, WrongTypeText(name, value, expected));
             }
         }
     }
+
+    private static bool IsNumberOrBooleanAsText(JsonShape shape, JsonElement value) =>
+        shape is JsonShape.Number or JsonShape.Boolean && value.ValueKind == JsonValueKind.String;
 
     private static string WrongTypeText(string name, JsonElement value, JsonShape expected)
     {

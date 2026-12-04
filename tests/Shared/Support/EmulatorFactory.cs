@@ -29,16 +29,23 @@ public sealed class EmulatorFactory : WebApplicationFactory<Program>
     /// A send as a TellusTalk client makes one; <paramref name="user"/> <c>null</c> sends no credentials, and
     /// <paramref name="accept"/> <c>null</c> no <c>Accept</c>.
     /// </summary>
-    public async Task<HttpResponseMessage> Send(
+    public Task<HttpResponseMessage> Send(
         string json,
         string? user = "tester",
         string contentType = "application/json",
-        string? accept = null)
+        string? accept = null) =>
+        Send(new StringContent(json, Encoding.UTF8), user, contentType, accept);
+
+    /// <summary>A send of these bytes as they are, by the user <c>tester</c>.</summary>
+    public Task<HttpResponseMessage> Send(byte[] body, string contentType, string? accept = null) =>
+        Send(new ByteArrayContent(body), "tester", contentType, accept);
+
+    private async Task<HttpResponseMessage> Send(HttpContent content, string? user, string contentType, string? accept)
     {
         using var client = CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/send/v1", UriKind.Relative))
         {
-            Content = new StringContent(json, Encoding.UTF8),
+            Content = content,
         };
         request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
 
