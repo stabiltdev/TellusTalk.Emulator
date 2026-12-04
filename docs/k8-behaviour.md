@@ -381,6 +381,10 @@ for the sender fields.
 - **2026-12-04:** `<sms_max_parts>1</sms_max_parts>` beside 261 GSM characters → a report whose `text` was the first
   160 and `quantity` `1`, so the string was read as a count.
 - **2026-12-04:** `<sms_header/>`, and `<text lang="sv">` → each accepted.
+- **2026-12-04:** `<root xmlns="urn:probe">` with `to` and `text` in that namespace → accepted, so a field in a
+  default namespace is named by its element's local name. `<x:to>` without a declaration of `x` → `500` with
+  `unbound prefix: line 1, column 6`, expat's error at the column where `<x:to` began; so K8 reads namespaces. An
+  element with a declared prefix was not sent.
 - **2026-12-04:** XML without `text` → `400` with `key: text is missing or empty`, as for JSON.
 - **2026-12-04:** XML without its closing tag → `500` with `Content-Type: text/html; charset=utf-8` and
   `no element found: line 1, column 84`, the error of Python's expat parser, at the column where the body ended.
@@ -411,7 +415,8 @@ into the element's value.
 ### Answers to XML and form bodies
 
 - **2026-12-04:** a JSON body with `Accept: application/xml` → the answer in XML; an XML body with
-  `Accept: application/json` → the answer in JSON. A request without `Accept` was answered in its body's format.
+  `Accept: application/json` → the answer in JSON. A request without `Accept`, and one with `Accept: */*`, was
+  answered in its body's format, XML or JSON.
 - **2026-12-04:** the refusals of XML and form bodies, `400` and `500` alike → `Content-Type: text/html;
   charset=utf-8`, as for JSON. Every answer carried the headers of every other answer.
 - **2026-12-04:** the refusals of two `text` and of no `text`, in XML and as a form → a row each in the admin's log,
