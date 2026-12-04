@@ -148,6 +148,9 @@ from PTS's range for fiction, and no account is named.
   and the message, while the phone shows only the message; `html` and `text_linebreaksbr` write each line break as
   `<br>` followed by the line break. The other fields and the headers were as on 2026-11-07, with a `User-Agent` of
   Python's aiohttp.
+- **2026-11-14:** a JSON report → one line as Python's `json.dumps` writes it by default, with a space after each comma
+  and colon, and `+` as itself. On 2026-11-24, a report whose `text` held `ł` wrote it as the escape `\u0142`, in
+  lower case.
 - **2026-11-14:** a failed SMS → its report about a second after the send; a delivered one → after five to eight
   seconds.
 - **2026-11-24:** a report address whose settings name `Authorization: Report probe-sh1`, `Report-Secret` and
