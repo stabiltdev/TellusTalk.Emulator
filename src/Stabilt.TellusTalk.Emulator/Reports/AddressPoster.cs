@@ -26,7 +26,7 @@ internal sealed class AddressPoster(IHttpClientFactory clients, TimeProvider tim
     private static readonly Dictionary<string, (string MediaType, Func<PostFields, string> Write)> Formats =
         new(StringComparer.OrdinalIgnoreCase)
         {
-            [JsonMediaType] = (JsonMediaType, fields => fields.Fields.GetRawText()),
+            [JsonMediaType] = (JsonMediaType, fields => PythonJson.Dumps(fields.Fields)),
             ["application/xml"] = ("application/xml", ReportXml.Write),
             ["application/x-www-form-urlencoded"] = ("application/x-www-form-urlencoded", ReportForm.Write),
         };

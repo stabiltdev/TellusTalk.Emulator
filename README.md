@@ -343,6 +343,10 @@ sending:
 }
 ```
 
+TellusTalk writes the body on one line as Python's `json.dumps` does, and so does the emulator: a space after each
+comma and colon, and every character outside ASCII as a `\uXXXX` escape. The emulator also writes a number in `echo` as
+Python would, such as `1.50` as `1.5`; how TellusTalk writes one has not been observed.
+
 A failed report has `"log_status": "txtDELIVERY_FAILED"`, `"log_status_code": 21` and
 `"failed_reason": "txtFAILED_REASON: txtOPERATOR_ROUTING_ERROR, None"`. `echo` carries the request's `echo` as it was
 sent, and `quantity` the number of parts, the header's included. A request's `subject` heads `text`, followed by a
@@ -403,11 +407,10 @@ with what was posted to each address.
 
 The reply is posted to each URL in that message's `reply_to`, as JSON in TellusTalk's order of fields: `html`,
 `subject`, `to_address`, `from_name`, `from_address`, `conversation_uuid`, `quantity`, `job_uuid`, `text`,
-`received_time`, `to_name`, `log_uuid` and `echo`. The emulator writes the body compact, where TellusTalk puts a space
-after each comma and colon, and escapes characters outside ASCII as Python's `json.dumps` does; that escaping is
-inferred from TellusTalk's JSON delivery report, which wrote `ł` escaped, since a reply holding such characters was not
-seen posted. The headers, the address's own headers and format settings, the redirects, the
-60-second limit and the certificate check are those of a [delivery report](#delivery-reports). A message's `report_to`
+`received_time`, `to_name`, `log_uuid` and `echo`, written as a [delivery report](#delivery-reports)'s JSON is. That a
+reply escapes characters outside ASCII is inferred from TellusTalk's JSON delivery report, which wrote `ł` escaped, since
+a reply holding such characters was not seen posted. The headers, the address's own headers and format settings, the
+redirects, the 60-second limit and the certificate check are those of a delivery report too. A message's `report_to`
 gets no reply.
 
 A message without `reply_to` is recorded as one post, not sent, whose target is the user name: without a `reply_to`
@@ -424,7 +427,7 @@ TellusTalk does with such an address has not been observed.
   "receivedAt": "2026-11-07T22:00:05+00:00",
   "from": "+46701740605",
   "text": "JA",
-  "posts": [ { "at": "2026-11-07T22:00:05+00:00", "target": "https://example.se/replies", "sent": true, "outcome": "200 OK", "failedReason": null, "body": "{\"html\":\"JA\", …}" } ]
+  "posts": [ { "at": "2026-11-07T22:00:05+00:00", "target": "https://example.se/replies", "sent": true, "outcome": "200 OK", "failedReason": null, "body": "{\"html\": \"JA\", …}" } ]
 }
 ```
 

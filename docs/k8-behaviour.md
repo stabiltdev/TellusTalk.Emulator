@@ -148,6 +148,9 @@ from PTS's range for fiction, and no account is named.
   and the message, while the phone shows only the message; `html` and `text_linebreaksbr` write each line break as
   `<br>` followed by the line break. The other fields and the headers were as on 2026-11-07, with a `User-Agent` of
   Python's aiohttp.
+- **2026-11-14:** a JSON report → one line as Python's `json.dumps` writes it by default, with a space after each comma
+  and colon, and `+` as itself. On 2026-11-24, a report whose `text` held `ł` wrote it as the escape `\u0142`, in
+  lower case.
 - **2026-11-14:** a failed SMS → its report about a second after the send; a delivered one → after five to eight
   seconds.
 - **2026-11-24:** a report address whose settings name `Authorization: Report probe-sh1`, `Report-Secret` and
@@ -483,6 +486,9 @@ is settled when someone observes the real thing.
   emulator writes what Python's `urlencode` and `json.dumps` would: an object or a list as `json.dumps` writes it, with
   characters outside ASCII as `\uXXXX` escapes, any other value as Python's `str()`, and every character of the form
   outside letters, digits and `_.-~` percent-escaped as UTF-8.
+- How K8 writes in a JSON report or reply a number in `echo` such as `1.50` or `1e3`, and a key given twice; the
+  emulator writes what Python's `json.dumps` writes of what Python's `json` reads: `1.5`, `1000.0`, and a repeated key's
+  last value at its first place.
 - Whether K8 matches a report address's `content_type` regardless of case, and what it does with one it does not
   write, such as `text/xml`; the emulator matches regardless of case, and records any other as not sent.
 - Whether a receiver's status other than `200`, `201`, `202`, `204`, `401` and `500` fails a report, such as `203`; the

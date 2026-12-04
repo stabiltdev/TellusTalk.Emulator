@@ -43,6 +43,20 @@ public sealed class ReportSenderTests
     }
 
     [Fact]
+    public async Task A_JSON_report_is_written_as_Pythons_json_dumps_writes_it()
+    {
+        await using var emulator = new EmulatorFactory();
+        var message = await Sent(emulator, """{"to":"sms:+46701740605","text":"Hej åäö","report_to":"https://example.se/reports"}""");
+
+        await Sender(emulator).Send(message, ReportStatus.Delivered, TestContext.Current.CancellationToken);
+
+        var body = emulator.Reports.Received.Should().ContainSingle().Subject.Body;
+        body.Should().StartWith(
+            """{"log_status": "txtDELIVERED", "log_status_code": 22, "failed_reason": "", "article_id": "SMS_Sent", "to_protocol": "SMS", "to_address": "sms:+46701740605", "to_name": null, """);
+        body.Should().Contain("\"text\": \"Hej \\u00e5\\u00e4\\u00f6\", ");
+    }
+
+    [Fact]
     public async Task A_header_in_the_addresss_settings_is_sent_as_given()
     {
         await using var emulator = new EmulatorFactory();

@@ -18,8 +18,8 @@ public sealed class ReplyBodyTests
 
         var fields = ReplyBody.For(message, "r1", "+46701740605", "JA", ReceivedAt);
 
-        fields.Fields.GetRawText().Should().Be(
-            $$$"""{"html":"JA","subject":"","to_address":"user_id:tester","from_name":"","from_address":"sms:+46701740605","conversation_uuid":"{{{message.Id}}}","quantity":1,"job_uuid":"{{{message.JobId}}}","text":"JA","received_time":"2026-11-07T22:00:05.123Z","to_name":"","log_uuid":"r1","echo":{"order":"1"}}""");
+        Posted(fields).Should().Be(
+            $$$"""{"html": "JA", "subject": "", "to_address": "user_id:tester", "from_name": "", "from_address": "sms:+46701740605", "conversation_uuid": "{{{message.Id}}}", "quantity": 1, "job_uuid": "{{{message.JobId}}}", "text": "JA", "received_time": "2026-11-07T22:00:05.123Z", "to_name": "", "log_uuid": "r1", "echo": {"order": "1"}}""");
     }
 
     [Fact]
@@ -29,7 +29,7 @@ public sealed class ReplyBodyTests
 
         var fields = ReplyBody.For(message, "r1", "+46701740605", "JA", ReceivedAt);
 
-        fields.Fields.GetRawText().Should().EndWith(""","log_uuid":"r1","echo":null}""");
+        Posted(fields).Should().EndWith(""", "log_uuid": "r1", "echo": null}""");
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public sealed class ReplyBodyTests
 
         var fields = ReplyBody.For(message, "r1", "+46701740605", new string('a', 161), ReceivedAt);
 
-        fields.Fields.GetRawText().Should().Contain("\"quantity\":2,");
+        Posted(fields).Should().Contain("\"quantity\": 2, ");
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class ReplyBodyTests
 
         var fields = ReplyBody.For(message, "r1", "+46701740605", "Ja tack åäö", ReceivedAt);
 
-        fields.Fields.GetRawText().Should().Contain("\"text\":\"Ja tack \\u00e5\\u00e4\\u00f6\"");
+        Posted(fields).Should().Contain("\"text\": \"Ja tack \\u00e5\\u00e4\\u00f6\"");
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class ReplyBodyTests
 
         var fields = ReplyBody.For(message, "r1", "+46701740605", "Ja \"tack\"\n\U0001F600", ReceivedAt);
 
-        fields.Fields.GetRawText().Should().Contain("\"text\":\"Ja \\\"tack\\\"\\n\\ud83d\\ude00\"");
+        Posted(fields).Should().Contain("\"text\": \"Ja \\\"tack\\\"\\n\\ud83d\\ude00\"");
     }
 
     [Fact]
@@ -72,6 +72,9 @@ public sealed class ReplyBodyTests
         fields.PythonTime.Should().Be("2026-11-07T22:00:05.123+00:00Z");
         ReportXml.Write(fields).Should().Contain("<received_time>2026-11-07T22:00:05.123+00:00Z</received_time>");
     }
+
+    /// <summary>The body as a JSON post carries it.</summary>
+    private static string Posted(PostFields fields) => PythonJson.Dumps(fields.Fields);
 
     private static Message Message(string json)
     {

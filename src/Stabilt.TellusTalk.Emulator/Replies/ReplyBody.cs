@@ -48,10 +48,6 @@ internal sealed record ReplyBody(
             echo.ValueKind == JsonValueKind.Undefined ? null : echo);
         var pythonTime = receivedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'+00:00Z'", CultureInfo.InvariantCulture);
 
-        // Characters outside ASCII are escaped as json.dumps does by default, which K8's JSON delivery report was seen to
-        // do; a reply holding them was not seen posted.
-        var json = PythonJson.DumpsCompact(JsonSerializer.SerializeToElement(body));
-
-        return new PostFields(JsonElement.Parse(json), "received_time", pythonTime);
+        return new PostFields(JsonSerializer.SerializeToElement(body), "received_time", pythonTime);
     }
 }
