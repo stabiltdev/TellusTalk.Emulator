@@ -29,7 +29,8 @@ internal sealed record MessageResponse(
     IReadOnlyList<WarningResponse> Warnings,
     IReadOnlyList<ReportAttemptResponse> Reports,
     IReadOnlyList<ReplyResponse> Replies,
-    string Request)
+    string Request,
+    string RequestContentType)
 {
     public static MessageResponse From(
         Message message,
@@ -60,7 +61,8 @@ internal sealed record MessageResponse(
             [.. message.Warnings.Select(WarningResponse.From)],
             [.. reports.Select(ReportAttemptResponse.From)],
             [.. replies.Select(ReplyResponse.Of)],
-            message.RawRequest);
+            message.RawRequest,
+            message.RequestContentType);
     }
 }
 

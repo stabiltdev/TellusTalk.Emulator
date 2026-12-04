@@ -500,7 +500,8 @@ A message:
   "warnings": [ { "code": "to-spaces-removed", "field": "to", "text": "…" } ],
   "reports": [ { "at": "2026-11-07T22:00:01+00:00", "status": "delivered", "target": "https://example.se/reports", "sent": true, "outcome": "200 OK", "failedReason": null } ],
   "replies": [],
-  "request": "<the body as it arrived>"
+  "request": "<the body as it arrived>",
+  "requestContentType": "application/json"
 }
 ```
 
@@ -510,6 +511,7 @@ A message:
   number has `duplicateOf` `null`. A report attempt's `status` may be `blocked`.
 - A single recipient's message takes the job's id; each of several recipients gets an id of its own in the same job.
   A message from a list of send objects has its own object's fields in `fields`, and the whole list in `request`.
+- `requestContentType` is the request's `Content-Type` as sent, such as `application/json; charset=utf-8`.
 - `channel` is `sms`, `email`, `fax`, `mms`, `voice` or `group`. For another channel than SMS, `to` is its address
   after the prefix, `text` is the request's `text` as sent, and `sender` and `parts` are `null`.
 - `sender.shown` is what the phone shows. A name over 11 characters, from `sms_originator_text`, `subject` or a Sender

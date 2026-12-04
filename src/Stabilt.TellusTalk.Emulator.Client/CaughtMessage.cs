@@ -51,6 +51,9 @@ public sealed record CaughtMessage
 
     /// <summary>The request's body as it arrived.</summary>
     public string Request { get; init; } = string.Empty;
+
+    /// <summary>The request's Content-Type header as sent.</summary>
+    public string RequestContentType { get; init; } = string.Empty;
 }
 
 /// <summary>The sender as the recipient's phone shows it.</summary>

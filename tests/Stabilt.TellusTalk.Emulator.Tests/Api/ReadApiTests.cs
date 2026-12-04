@@ -207,6 +207,22 @@ public sealed class ReadApiTests
         codes.Should().BeEquivalentTo(["to-spaces-removed", "unknown-field"]);
 
         newest.GetProperty("request").GetString().Should().Be(Detailed);
+        newest.GetProperty("requestContentType").GetString().Should().Be("application/json");
+    }
+
+    [Fact]
+    public async Task A_message_carries_its_content_type_as_sent()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(
+            emulator,
+            """{"to":"sms:+46701740605","text":"Hej"}""",
+            contentType: "application/json; charset=utf-8");
+
+        using var message = await Get(emulator, $"/api/messages/{id}");
+
+        message.RootElement.GetProperty("requestContentType").GetString().Should().Be(
+            "application/json; charset=utf-8");
     }
 
     [Fact]
@@ -794,9 +810,13 @@ public sealed class ReadApiTests
         return list.RootElement.GetProperty("messages")[0].Clone();
     }
 
-    private static async Task<string> Send(EmulatorFactory emulator, string json, string user = "tester")
+    private static async Task<string> Send(
+        EmulatorFactory emulator,
+        string json,
+        string user = "tester",
+        string contentType = "application/json")
     {
-        using var response = await emulator.Send(json, user);
+        using var response = await emulator.Send(json, user, contentType);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         using var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 

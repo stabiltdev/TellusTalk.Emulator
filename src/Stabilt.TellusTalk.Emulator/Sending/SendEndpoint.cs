@@ -99,7 +99,7 @@ internal sealed class SendEndpoint : IEndpoint
                 : TypedResults.Empty;
         }
 
-        var job = factory.Create(requests, context.User.Identity!.Name!, rawRequest);
+        var job = factory.Create(requests, context.User.Identity!.Name!, rawRequest, contentType!);
         store.Add(job.Messages);
 
         var answerFormat = AnswerFormats.Choose(context.Request.GetTypedHeaders().Accept, AnswerFormat.Json);

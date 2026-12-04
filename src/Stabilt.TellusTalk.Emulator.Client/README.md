@@ -73,10 +73,9 @@ Assert.Single((await emulatorApi.GetMessageAsync(message.Id))!.Replies);
 
 A message is a `CaughtMessage` with every property the read API serves: its state and, for a blocked message, its
 `BlockedReason`, `Duplicate`, `NumberNotNumeric`, `NotANumber` or `MissingAddress`, the sender as the phone shows it,
-the parts, the report and reply addresses, the warnings, the reports sent, the replies and their posts, and the request as it arrived, with its
-fields as JSON values. A status
-other than success, and other than `404` for one message, throws `HttpRequestException`. A base address with a path of
-its own needs a trailing `/`.
+the parts, the report and reply addresses, the warnings, the reports sent, the replies and their posts, and the request
+as it arrived with its content type, and its fields as JSON values. A status other than success, and other than `404`
+for one message, throws `HttpRequestException`. A base address with a path of its own needs a trailing `/`.
 
 The package's version should match the emulator image's: a value it does not know, such as a channel added by a newer
 image, fails the read.

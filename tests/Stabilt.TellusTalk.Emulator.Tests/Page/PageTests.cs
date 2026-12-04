@@ -850,6 +850,19 @@ public sealed class PageTests
         request.QuerySelector("h3")!.TextContent.Should().Be("Request");
     }
 
+    [Fact]
+    public async Task The_request_shows_the_content_type_it_was_sent_with()
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, """{"to":"sms:+46701740605","text":"Hej"}""", "application/json; charset=utf-8");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        var head = page.QuerySelector("#detail .tt-request .head")!;
+        head.QuerySelector(".content-type")!.TextContent.Should().Be("application/json; charset=utf-8");
+        head.QuerySelector("h3")!.TextContent.Should().Be("Request");
+    }
+
     [Theory]
     [InlineData("""{"to":"sms:+46701740605","text":"Hej"}""")]
     [InlineData("""{"to":"email:test.user@example.se","subject":"Your order","text":"Shipped"}""")]
@@ -1051,9 +1064,12 @@ public sealed class PageTests
         return await new HtmlParser().ParseDocumentAsync(html, TestContext.Current.CancellationToken);
     }
 
-    private static async Task<string> Send(EmulatorFactory emulator, string json)
+    private static async Task<string> Send(
+        EmulatorFactory emulator,
+        string json,
+        string contentType = "application/json")
     {
-        using var response = await emulator.Send(json);
+        using var response = await emulator.Send(json, contentType: contentType);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         using var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 

@@ -14,13 +14,24 @@ internal sealed class MessageFactory(TimeProvider time, IOptions<EmulatorOptions
     private readonly int _userMaxParts = options.Value.SmsMaxParts;
 
     /// <summary>One job for a body's requests: a send object's, or each of a list's, in its order.</summary>
-    public SendJob Create(IReadOnlyList<SendRequest> requests, string userName, string rawRequest)
+    public SendJob Create(
+        IReadOnlyList<SendRequest> requests,
+        string userName,
+        string rawRequest,
+        string requestContentType)
     {
         var now = time.GetUtcNow();
         var jobId = Guid.CreateVersion1(now).ToString("N");
         var size = requests.Sum(request => request.Recipients.Count);
         var messages = requests
-            .SelectMany(request => CreateMessages(request, jobId, size == 1, userName, now, rawRequest))
+            .SelectMany(request => CreateMessages(
+                request,
+                jobId,
+                size == 1,
+                userName,
+                now,
+                rawRequest,
+                requestContentType))
             .ToList();
 
         return new SendJob(jobId, size, messages);
@@ -32,7 +43,8 @@ internal sealed class MessageFactory(TimeProvider time, IOptions<EmulatorOptions
         bool single,
         string userName,
         DateTimeOffset now,
-        string rawRequest)
+        string rawRequest,
+        string requestContentType)
     {
         var (text, sms, smsWarnings) = CreateSms(request);
 
@@ -57,7 +69,8 @@ internal sealed class MessageFactory(TimeProvider time, IOptions<EmulatorOptions
                     isSms ? sms : null,
                     request,
                     isSms ? smsWarnings : request.Warnings,
-                    rawRequest)
+                    rawRequest,
+                    requestContentType)
                 {
                     BlockedReason = recipient.Invalid switch
                     {

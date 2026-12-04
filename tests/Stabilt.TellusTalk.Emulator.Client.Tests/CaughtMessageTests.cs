@@ -52,6 +52,7 @@ public sealed class CaughtMessageTests
         message.Reports.Should().ContainSingle().Which.Should().BeEquivalentTo(new { At = at, Status = ReportStatus.Delivered, Target = "https://example.se/reports", Sent = true, Outcome = "200 OK", FailedReason = (string?)null });
         message.Replies.Should().BeEmpty();
         message.Request.Should().Be(Detailed);
+        message.RequestContentType.Should().Be("application/json");
     }
 
     [Fact]

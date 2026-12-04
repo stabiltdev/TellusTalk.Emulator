@@ -363,7 +363,7 @@ public sealed class MessageFactoryTests
         var request = SendRequestReader.Read(document.RootElement).Should().BeOfType<Accepted>().Subject.Request;
         var factory = new MessageFactory(_time, Options.Create(options ?? new EmulatorOptions()));
 
-        return factory.Create([request], "tester", json);
+        return factory.Create([request], "tester", json, "application/json");
     }
 
     private SendJob CreateList(string json)
@@ -372,7 +372,7 @@ public sealed class MessageFactoryTests
         var requests = SendRequestReader.Read(document.RootElement).Should().BeOfType<AcceptedList>().Subject.Requests;
         var factory = new MessageFactory(_time, Options.Create(new EmulatorOptions()));
 
-        return factory.Create(requests, "tester", json);
+        return factory.Create(requests, "tester", json, "application/json");
     }
 
     private static string Json(object value) => JsonSerializer.Serialize(value);
