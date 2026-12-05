@@ -395,6 +395,28 @@ for the sender fields.
 So K8 does not read XML as the Python library xmltodict does, which reads an empty element as `null` and an attribute
 into the element's value.
 
+### Encodings of XML bodies
+
+Each body held `<to>` and `<text>` and went as `application/xml`; each declaration was
+`<?xml version="1.0" encoding="…"?>` with nothing before it. Each refusal was `500` with `Content-Type: text/html;
+charset=utf-8` and its text alone as the body.
+
+- **2026-12-04:** windows-1252 under `encoding="windows-1252"`, with `€` as the byte `80` and `åäö` in the text →
+  taken, its `text` read as `€ and åäö`. The same bytes under `encoding="cp1252"`, and ISO-8859-15 with `€` as `A4`
+  under `encoding="ISO-8859-15"` → each taken.
+- **2026-12-04:** UTF-16LE with a byte order mark under `encoding="UTF-16"` → taken, its `text` read as written.
+  UTF-16LE without a byte order mark or a declaration → taken.
+- **2026-12-04:** UTF-8 under `encoding="utf-32"` → `multi-byte encodings are not supported`, with no line or column.
+- **2026-12-04:** UTF-8 under `encoding="ucs-4"` → `unknown encoding: ucs-4`, and under
+  `encoding="x-no-such-encoding"` → `unknown encoding: x-no-such-encoding`, each with no line or column.
+- **2026-12-04:** UTF-8 under `encoding="UTF-16"` → `encoding specified in XML declaration is incorrect: line 1, column
+  30`, the column where `UTF-16` begins inside its quotes.
+- **2026-12-04:** UTF-32LE with a byte order mark under `encoding="UTF-32"`, and UTF-32LE without a byte order mark or
+  a declaration → `not well-formed (invalid token): line 1, column 1` both times.
+- **2026-12-04:** UTF-8 without a declaration, `<root><text>åäöåäö</text>&</root>` → `not well-formed (invalid token):
+  line 1, column 26`. Counted from 0, the `&` is character 25 and byte 31, and the `<` after it character 26 and byte
+  32, so expat counts columns in characters and names the character after a bare `&`.
+
 ### Form bodies
 
 - **2026-11-29:** `to`, `text` and `report_to` as `application/x-www-form-urlencoded` → `200` with that type, no
@@ -528,16 +550,55 @@ is settled when someone observes the real thing.
 - Whether K8 sends `<sms_flash>true</sms_flash>` as a flash SMS, as it sends `"true"` in JSON; the emulator does.
 - How K8 answers XML nested deeper than 65 elements, the root counted; the emulator reads it as an empty object, as it
   reads the JSON body such XML becomes, nested deeper than 64 objects, so it is refused for its `to`.
-- Which error K8 gives for an empty XML body, and for XML that is not well-formed other than by an unexpected end or
-  an unbound prefix, such as a DTD, a reference to an entity that is not defined, content after the root element or a
-  byte that does not decode, and which column it gives after a character outside ASCII; the emulator answers an empty
-  body `no element found` at its end, as it answers a body that ends early, and the others
-  `not well-formed (invalid token)` at the place .NET's reader names, or at line 1, column 0 where it names none, such
-  as for a DTD. It counts columns in characters, a surrogate pair as one.
-- How K8 reads a declaration that names another encoding than the bytes', such as `utf-16` over UTF-8, and an encoding
-  other than UTF-8 and ISO-8859-1; the emulator answers the first `not well-formed (invalid token)`. It reads UTF-8,
-  UTF-16, ISO-8859-1 and US-ASCII, the encodings expat itself reads, and by its own choice answers any other, UTF-32
-  and windows-1252 among them, as not well-formed.
+- Which error K8 gives for an empty XML body, and for XML that is not well-formed other than by an unexpected end, an
+  unbound prefix or a bare `&`, such as a DTD, a reference to an entity that is not defined, content after the root
+  element or a byte that does not decode; the emulator answers an empty body `no element found` at its end, as it
+  answers a body that ends early, and the others `not well-formed (invalid token)` at the place .NET's reader names, or
+  at line 1, column 0 where it names none, such as for a DTD. It counts columns in characters, as K8 did, a surrogate
+  pair as one.
+- Which encodings K8 reads in an XML body beyond those seen. K8's answers read as Python's expat run by pyexpat:
+  Python 3.10's pyexpat, with expat 2.5.0, gives K8's answer to each body under
+  [Encodings of XML bodies](#encodings-of-xml-bodies), and gives the answers below, which the emulator follows. Expat
+  takes UTF-16 from a body that starts `FF FE` or `FE FF`, UTF-8 from one that starts `EF BB BF`, and otherwise
+  UTF-16BE from a first byte `00`, UTF-16LE from a second and UTF-8 from any other start; so a UTF-16 body without a
+  byte order mark that starts with whitespace is read. It reads UTF-8, UTF-16, UTF-16BE, UTF-16LE, ISO-8859-1 and
+  US-ASCII itself, by those names without regard to case. pyexpat reads any other name with Python's codec of that
+  name, a byte at a time, when the codec decodes the 256 byte values to 256 characters. So `utf8`, which is not
+  expat's name for UTF-8, reads ASCII alone, as Python's UTF-8 codec decodes no byte from `80` up on its own.
+- How K8 refuses an encoding other than those seen. pyexpat answers a name without a codec `unknown encoding: <name>`
+  and a codec that does not give 256 characters `multi-byte encodings are not supported`, both without a place. One of
+  expat's names over bytes of another width, and a UTF-16 name of the other byte order, are
+  `encoding specified in XML declaration is incorrect` where the name begins, as `UTF-16` over UTF-8 was seen. A
+  name pyexpat reads with a codec, over UTF-16 bytes, switches expat to the codec's table after the declaration. When
+  the character after the declaration is below U+0100, such as `<` or `é`, the first byte `00` expat meets there is
+  `not well-formed (invalid token)`, and a body that ends with the declaration is `no element found`, each at a place
+  counted over the body's bytes from the first, one column each. The emulator answers each so. For a character from
+  U+0100 up, such as U+65E5 in UTF-16LE, pyexpat stops elsewhere, at column 92, and the emulator at the first `00`,
+  column 93.
+- How K8 answers UTF-32 other than UTF-32LE; the emulator answers `not well-formed (invalid token)` at the first U+0000
+  expat meets, reading the body as UTF-16 by its first two bytes: at column 1 for a body that starts `FE FF 00 00` or
+  `00 3C 00 00`, as K8 answered `FF FE 00 00` and `3C 00 00 00`, and at column 0 for one that starts `00 00`.
+- Whether K8 counts a byte order mark as a column elsewhere than before a UTF-32 body's first U+0000, where its column
+  1 shows it counted one. pyexpat counts it at a declaration's name, at the invalid token after a switch to a codec's
+  table and in `no element found` at the end of such a body; the emulator counts it where it finds the place itself,
+  at a declaration's name and in a body it reads as UTF-32 or as UTF-16 under another name, and counts from
+  after the mark at a place .NET's reader names.
+- Which names Python finds a codec for. The emulator knows Python's names for its Unicode codecs as Python 3.10 lists
+  them: those of UTF-8, such as `utf8` and `utf-8-sig`, read ASCII, and those of UTF-16, UTF-32 and UTF-7, such as
+  `utf16` and `utf-7`, are `multi-byte encodings are not supported`. It looks any other name up in .NET as written,
+  then in the form Python normalises it to, with `-` between its parts, then in .NET's spelling of a few of Python's:
+  `latin-1`, `latin` and `mac-roman`, `iso8859` followed by a number, such as `iso8859_15`, and `cp` followed by one,
+  such as `cp1250` and `cp775`. A name .NET gives one of its Unicode encodings for, such as `unicode`, `ucs-2` or
+  `unicode-1-1-utf-8`, is none of Python's, and pyexpat and the emulator answer it `unknown encoding: <name>`. A name
+  Python knows and .NET does not, such as `mac-cyrillic`, is answered so too; one .NET knows and Python does not, such
+  as `x-mac-cyrillic`, is read.
+- Whether K8 refuses a byte its codec leaves undefined, such as `81` in cp1252, as `not well-formed (invalid token)`
+  there, as pyexpat does; it reads `80`, the euro sign. .NET defines every byte of its single-byte code pages, `81` in
+  windows-1252 as U+0081, so the emulator reads it; it refuses only a byte .NET does not decode, such as one from `80`
+  up in US-ASCII.
+- How K8 answers a single-byte encoding whose codec moves a character expat reads as syntax, such as EBCDIC's
+  `cp037`, or Python's `cp864`, which reads `25` as the Arabic percent sign. Expat refuses such a table, and pyexpat
+  answers `unknown encoding` at the name, a byte order mark before it counted as a column; the emulator answers so.
 - Whether K8 matches an XML type without regard to case, whether the `charset` of `Content-Type` weighs against the XML
   declaration, and how it reads other XML types, such as `application/soap+xml`; the emulator matches without regard
   to case, takes the encoding from the byte order mark, the declaration or the first bytes, never the `charset`, and

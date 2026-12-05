@@ -47,7 +47,7 @@ It sends nothing onward. Its only outgoing calls are the delivery reports and th
 | Delivery reports | JSON, XML or a form to http(s) URLs, automatically and on request | Reports by e-mail or SMS, other report formats, retries |
 | Replies | A reply to an SMS from a reply number, joined to the newest message as TellusTalk joins it and posted to `reply_to` | The e-mail TellusTalk sends for a message without `reply_to`; replies on other channels |
 | Storage | In memory | Persistence: a restart empties the lists |
-| Failures | TellusTalk's own `401` for missing credentials and, when a test arms it, for wrong ones, its `400` refusals of fields, its `500` for `attachments` and for XML that is not well-formed, and its `404` for another method or path, refusals of what the emulator cannot record, and a list of `4xx` and `5xx`, late if asked, for the next sends to any number or to one, on request | Dropped connections |
+| Failures | TellusTalk's own `401` for missing credentials and, when a test arms it, for wrong ones, its `400` refusals of fields, its `500` for `attachments`, for XML that is not well-formed and for XML in an encoding it does not read, and its `404` for another method or path, refusals of what the emulator cannot record, and a list of `4xx` and `5xx`, late if asked, for the next sends to any number or to one, on request | Dropped connections |
 
 ## Running it
 
@@ -191,8 +191,9 @@ The emulator refuses:
   than JSON, XML or a form, such as JSON sent as `text/plain`, are refused with `400` and the errors of TellusTalk's
   validator as `application/json`, such as
   `[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":"<Excluded bytes:len=71>"},{"type":"list_type","loc":["list[dict[any,any]]"],"msg":"Input should be a valid list","input":"<Excluded bytes:len=71>"}]`.
-  XML that is not well-formed is answered `500` with the text of Python's expat parser as `text/html`, such as
-  `no element found: line 1, column 84`;
+  XML that is not well-formed, or in an encoding TellusTalk does not read, is answered `500` with the text of Python's
+  expat parser or of Python itself as `text/html`, such as `no element found: line 1, column 84` or
+  `unknown encoding: x-no-such-encoding`;
 - what TellusTalk refuses, each with TellusTalk's own text as `text/html`: a request without credentials, or with
   malformed ones, with `401`; and with `400`, in this order:
   - a `to` or `text` that is absent, null or empty, `0` and `false` included (`key: to is missing or empty`), or of
@@ -272,9 +273,17 @@ nothing but text; a list or an object where a string is due carries one. It is r
 `key: text is of type list expected (str)` for two `text` elements.
 
 The encoding comes from the byte order mark or the XML declaration, such as
-`<?xml version="1.0" encoding="ISO-8859-1"?>`, and without either is UTF-16 if the body starts with `<` in UTF-16, else
-UTF-8; a message's `request` is the XML decoded. What TellusTalk was not seen doing with XML, and what the emulator does
-there, is in [k8-behaviour.md](docs/k8-behaviour.md).
+`<?xml version="1.0" encoding="windows-1252"?>`, and without either is UTF-16 if one of the first two bytes is `00`,
+else UTF-8. A declaration names UTF-8, UTF-16, UTF-16BE, UTF-16LE, ISO-8859-1 or US-ASCII, which Python's expat reads
+itself, or an encoding of one byte per character that Python has a codec for and .NET also resolves, read a byte at a
+time as that codec decodes it; so `utf8`, which is not expat's name for UTF-8, reads ASCII alone. Another encoding is
+refused with the text Python's expat and pyexpat give for it, which is TellusTalk's own for every refusal seen: a name
+without a codec with `unknown encoding: <name>`; one of more than a byte per character, such as `utf-32`, with
+`multi-byte encodings are not supported`; one whose codec moves a character of XML's syntax, such as EBCDIC's `cp037`,
+with `unknown encoding` where the name begins; one of expat's names that disagrees with the bytes, such as `UTF-16`
+over UTF-8, with `encoding specified in XML declaration is incorrect` there; and another name over UTF-16 bytes, and
+UTF-32 bytes, with `not well-formed (invalid token)`. A message's `request` is the XML decoded. What TellusTalk was not
+seen doing with XML, and what the emulator does there, is in [k8-behaviour.md](docs/k8-behaviour.md).
 
 ## The answer
 

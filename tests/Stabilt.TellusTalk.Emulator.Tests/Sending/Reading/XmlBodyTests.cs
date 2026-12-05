@@ -24,7 +24,9 @@ public sealed class XmlBodyTests
         "<echo><probe>WX4</probe><n>1</n><flag>true</flag><none/><list>a</list><list>b</list></echo></root>";
 
     internal const string Utf16Declared =
-        "<?xml version=\"1.0\" encoding=\"utf-16\"?><root><to>sms:+46701740605</to><text>Probe UTF-16</text></root>";
+        "<?xml version=\"1.0\" encoding=\"UTF-16\"?><root><to>sms:+46701740605</to><text>Probe UTF-16</text></root>";
+
+    internal const string EuroAndSwedish = "€ and åäö";
 
     private const string Utf32Probe = "<root><to>sms:+46701740605</to><text>Probe UTF-32 😀</text></root>";
 
@@ -146,6 +148,109 @@ public sealed class XmlBodyTests
         converted.Text.Should().Be(Latin1Declared);
     }
 
+    [Theory]
+    [InlineData("windows-1252", 1252)]
+    [InlineData("cp1252", 1252)]
+    [InlineData("ISO-8859-15", 28605)]
+    public void A_body_in_a_single_byte_encoding_its_declaration_names_is_read_in_it(string declared, int codePage)
+    {
+        var xml = Declaring(declared, EuroAndSwedish);
+
+        var converted = Converted(CodePage(codePage).GetBytes(xml));
+
+        converted.Fields.GetProperty("text").GetString().Should().Be(EuroAndSwedish);
+        converted.Text.Should().Be(xml);
+    }
+
+    [Theory]
+    [InlineData("windows_1252", "80", "€")]
+    [InlineData("ISO_8859_15", "A4", "€")]
+    [InlineData("latin-1", "E5", "å")]
+    [InlineData("Latin_1", "E5", "å")]
+    [InlineData("latin", "E5", "å")]
+    [InlineData("l1", "E5", "å")]
+    [InlineData("iso8859_15", "A4", "€")]
+    [InlineData("mac-roman", "8C", "å")]
+    [InlineData("macroman", "8C", "å")]
+    [InlineData("cp1250", "B9", "ą")]
+    [InlineData("cp775", "86", "å")]
+    public void A_name_in_Pythons_spelling_is_read_in_the_codec_Python_finds_for_it(
+        string declared,
+        string bytes,
+        string text)
+    {
+        var converted = Converted(Declaring(declared, Convert.FromHexString(bytes)));
+
+        converted.Fields.GetProperty("text").GetString().Should().Be(text);
+    }
+
+    [Theory]
+    [InlineData("utf8")]
+    [InlineData("utf_8")]
+    [InlineData("u8")]
+    [InlineData("utf")]
+    [InlineData("cp65001")]
+    [InlineData("utf8_ucs2")]
+    [InlineData("Utf_8")]
+    [InlineData("UTF8")]
+    [InlineData("utf-8-sig")]
+    public void A_UTF_8_name_other_than_expats_own_reads_ASCII(string declared)
+    {
+        var converted = Converted(Declaring(declared, "Hej"u8.ToArray()));
+
+        converted.Fields.GetProperty("text").GetString().Should().Be("Hej");
+    }
+
+    [Theory]
+    [InlineData("<?xml version=\"1.0\" encoding=\"utf8\"?><text>å</text>", 43)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"utf-8-sig\"?><r>åäö</r>", 45)]
+    public void A_UTF_8_name_other_than_expats_own_refuses_a_byte_outside_ASCII_where_it_stands(
+        string xml,
+        int column)
+    {
+        Error(xml).Should().Be($"not well-formed (invalid token): line 1, column {column}");
+    }
+
+    [Fact]
+    public void A_body_in_ASCII_under_utf_8_sig_is_read()
+    {
+        var result = XmlBody.Convert("<?xml version=\"1.0\" encoding=\"utf-8-sig\"?><r>abc</r>"u8.ToArray());
+
+        result.Should().BeOfType<ConvertedXml>();
+    }
+
+    [Fact]
+    public void A_UTF_16_body_with_a_byte_order_mark_under_a_UTF_16_declaration_is_read_as_written()
+    {
+        var xml = Declaring("UTF-16", "Hej åäö");
+
+        var converted = Converted([.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(xml)]);
+
+        converted.Fields.GetProperty("text").GetString().Should().Be("Hej åäö");
+        converted.Text.Should().Be(xml);
+    }
+
+    [Fact]
+    public void A_UTF_16LE_body_without_a_byte_order_mark_or_a_declaration_is_read()
+    {
+        const string xml = "<root><to>sms:+46701740605</to><text>Hej åäö</text></root>";
+
+        Converted(Encoding.Unicode.GetBytes(xml)).Text.Should().Be(xml);
+    }
+
+    [Theory]
+    [InlineData(false, "\n<root><to>x</to><text>Hej</text></root>")]
+    [InlineData(true, "\n<root><to>x</to><text>Hej</text></root>")]
+    [InlineData(false, " <r/>")]
+    public void A_UTF_16_body_without_a_byte_order_mark_is_known_by_a_byte_00_among_its_first_two(
+        bool bigEndian,
+        string xml)
+    {
+        var converted = Converted(new UnicodeEncoding(bigEndian, byteOrderMark: false).GetBytes(xml));
+
+        converted.Text.Should().Be(xml);
+    }
+
     [Fact]
     public void The_text_of_a_UTF_8_body_is_the_body()
     {
@@ -263,7 +368,7 @@ public sealed class XmlBodyTests
     [InlineData("4C6FA794")]
     [InlineData("EFBBBF80")]
     [InlineData("80")]
-    public void A_body_the_reader_cannot_decode_from_its_first_bytes_is_an_invalid_token_at_its_start(string bytes)
+    public void A_body_whose_first_bytes_do_not_decode_is_an_invalid_token_at_its_start(string bytes)
     {
         var result = XmlBody.Convert(Convert.FromHexString(bytes));
 
@@ -271,73 +376,257 @@ public sealed class XmlBodyTests
     }
 
     [Theory]
-    [InlineData(false, true, Utf32Probe)]
-    [InlineData(false, false, Utf32Probe)]
-    [InlineData(true, true, Utf32Probe)]
-    [InlineData(true, false, Utf32Probe)]
-    [InlineData(false, true, "<root><to>sms:+46701740605</to><text>Probe UTF-32</root>")]
-    [InlineData(false, false, "<root")]
-    public void A_UTF_32_body_is_an_invalid_token_at_its_start(bool bigEndian, bool byteOrderMark, string xml)
+    [InlineData(false, true, Utf32Probe, 1)]
+    [InlineData(false, false, Utf32Probe, 1)]
+    [InlineData(true, true, Utf32Probe, 0)]
+    [InlineData(true, false, Utf32Probe, 0)]
+    [InlineData(false, true, "<root><to>sms:+46701740605</to><text>Probe UTF-32</root>", 1)]
+    [InlineData(false, false, "<root", 1)]
+    public void A_UTF_32_body_is_an_invalid_token_at_the_first_U_0000_expat_meets(
+        bool bigEndian,
+        bool byteOrderMark,
+        string xml,
+        int column)
     {
         var encoding = new UTF32Encoding(bigEndian, byteOrderMark);
 
         var result = XmlBody.Convert([.. encoding.GetPreamble(), .. encoding.GetBytes(xml)]);
 
-        result.Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 0"));
+        result.Should().Be(new MalformedXml($"not well-formed (invalid token): line 1, column {column}"));
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void A_long_UTF_32_body_of_emoji_is_an_invalid_token_at_its_start(bool bigEndian, bool byteOrderMark)
+    [InlineData("FFFE0000", 1)]
+    [InlineData("3C000000", 1)]
+    [InlineData("FEFF0000", 1)]
+    [InlineData("003C0000", 1)]
+    [InlineData("0000FEFF", 0)]
+    [InlineData("0000FFFE", 0)]
+    [InlineData("0000003C", 0)]
+    [InlineData("00003C00", 0)]
+    public void A_UCS_4_start_is_an_invalid_token_after_what_expat_reads_as_UTF_16_or_at_once(string start, int column)
+    {
+        var result = XmlBody.Convert([.. Convert.FromHexString(start), .. "<root/>"u8]);
+
+        result.Should().Be(new MalformedXml($"not well-formed (invalid token): line 1, column {column}"));
+    }
+
+    [Theory]
+    [InlineData(false, false, 1)]
+    [InlineData(false, true, 1)]
+    [InlineData(true, false, 0)]
+    [InlineData(true, true, 0)]
+    public void A_long_UTF_32_body_of_emoji_is_an_invalid_token_at_its_first_U_0000(
+        bool bigEndian,
+        bool byteOrderMark,
+        int column)
     {
         var encoding = new UTF32Encoding(bigEndian, byteOrderMark);
 
         var result = XmlBody.Convert([.. encoding.GetPreamble(), .. encoding.GetBytes(LongElementOfEmoji)]);
 
-        result.Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 0"));
+        result.Should().Be(new MalformedXml($"not well-formed (invalid token): line 1, column {column}"));
+    }
+
+    [Fact]
+    public void A_UTF_32LE_body_with_a_byte_order_mark_under_a_UTF_32_declaration_is_an_invalid_token_at_column_1()
+    {
+        var encoding = new UTF32Encoding(bigEndian: false, byteOrderMark: true);
+
+        var result = XmlBody.Convert([.. encoding.GetPreamble(), .. encoding.GetBytes(Declaring("UTF-32", "Probe"))]);
+
+        result.Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 1"));
     }
 
     [Theory]
     [InlineData("utf-32")]
-    [InlineData("utf-8")]
-    public void A_body_declaring_UTF_32_is_an_invalid_token_at_its_start(string encodingName)
+    [InlineData("UTF-32")]
+    [InlineData("utf_32")]
+    [InlineData("utf32")]
+    [InlineData("u32")]
+    [InlineData("utf16")]
+    [InlineData("u16")]
+    [InlineData("utf_16_be")]
+    [InlineData("utf-16-le")]
+    [InlineData("utf-7")]
+    [InlineData("utf7")]
+    [InlineData("unicode-1-1-utf-7")]
+    [InlineData("shift_jis")]
+    [InlineData("gbk")]
+    public void A_name_of_more_than_one_byte_per_character_is_refused_as_multi_byte(string declared)
     {
-        var encoding = Encoding.GetEncoding(encodingName);
-        var body = encoding.GetBytes("<?xml version=\"1.0\" encoding=\"utf-32\"?>" + Utf32Probe);
+        var result = XmlBody.Convert(Encoding.UTF8.GetBytes(Declaring(declared, "Probe")));
 
-        XmlBody.Convert(body).Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 0"));
+        result.Should().Be(new MalformedXml("multi-byte encodings are not supported"));
     }
 
     [Theory]
-    [InlineData("ucs-4", "utf-8", false)]
-    [InlineData("UCS-4", "utf-16", true)]
-    public void A_body_declaring_UCS_4_is_an_invalid_token_at_its_start(
-        string declared,
-        string encodingName,
-        bool byteOrderMark)
+    [InlineData("x-no-such-encoding")]
+    [InlineData("ucs-4")]
+    [InlineData("UCS-4")]
+    [InlineData("mac-cyrillic")]
+    [InlineData("unicode")]
+    [InlineData("unicode-1-1-utf-8")]
+    [InlineData("ucs-2")]
+    public void A_name_without_a_codec_is_an_unknown_encoding_by_its_name_as_written(string declared)
     {
-        var encoding = Encoding.GetEncoding(encodingName);
-        var xml = $"<?xml version=\"1.0\" encoding=\"{declared}\"?>{Utf32Probe}";
-        byte[] mark = byteOrderMark ? encoding.GetPreamble() : [];
+        var result = XmlBody.Convert(Encoding.UTF8.GetBytes(Declaring(declared, "Probe")));
 
-        var result = XmlBody.Convert([.. mark, .. encoding.GetBytes(xml)]);
+        result.Should().Be(new MalformedXml($"unknown encoding: {declared}"));
+    }
 
-        result.Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 0"));
+    [Fact]
+    public void A_UTF_16_body_declaring_UCS_4_is_an_unknown_encoding()
+    {
+        var xml = Declaring("UCS-4", "Probe");
+
+        var result = XmlBody.Convert([.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(xml)]);
+
+        result.Should().Be(new MalformedXml("unknown encoding: UCS-4"));
+    }
+
+    [Fact]
+    public void A_UTF_16_declaration_over_UTF_8_is_incorrect_at_the_names_first_character()
+    {
+        Error(Utf16Declared).Should().Be("encoding specified in XML declaration is incorrect: line 1, column 30");
+    }
+
+    [Theory]
+    [InlineData("utf-16le", "ISO-8859-1")]
+    [InlineData("utf-16le", "UTF-8")]
+    [InlineData("utf-16le", "UTF-16BE")]
+    [InlineData("utf-16be", "UTF-16LE")]
+    [InlineData("utf-8", "UTF-16LE")]
+    public void A_declaration_whose_kind_disagrees_with_the_bytes_is_incorrect_at_its_name(
+        string bytes,
+        string declared)
+    {
+        var result = XmlBody.Convert(Encoding.GetEncoding(bytes).GetBytes(Declaring(declared, "Probe")));
+
+        result.Should().Be(new MalformedXml("encoding specified in XML declaration is incorrect: line 1, column 30"));
+    }
+
+    [Theory]
+    [InlineData(
+        "<?xml version=\"1.0\"\r\n  encoding=\"UTF-16\"?><root/>",
+        "encoding specified in XML declaration is incorrect: line 2, column 12")]
+    [InlineData("<?xml version=\"1.0\"\nencoding=\"cp037\"?><root/>", "unknown encoding: line 2, column 10")]
+    public void A_refusal_at_the_name_is_placed_on_the_line_the_name_stands_on(string xml, string error)
+    {
+        Error(xml).Should().Be(error);
+    }
+
+    [Theory]
+    [InlineData("utf-16le", "ISO-8859-1", "encoding specified in XML declaration is incorrect")]
+    [InlineData("utf-16le", "UTF-8", "encoding specified in XML declaration is incorrect")]
+    [InlineData("utf-16le", "UTF-16BE", "encoding specified in XML declaration is incorrect")]
+    [InlineData("utf-16be", "US-ASCII", "encoding specified in XML declaration is incorrect")]
+    [InlineData("utf-8", "UTF-16", "encoding specified in XML declaration is incorrect")]
+    [InlineData("utf-16le", "cp037", "unknown encoding")]
+    [InlineData("utf-8", "cp037", "unknown encoding")]
+    public void A_refusal_at_the_name_counts_a_byte_order_mark_before_it_as_a_column(
+        string bytes,
+        string declared,
+        string error)
+    {
+        var encoding = Encoding.GetEncoding(bytes);
+
+        var result = XmlBody.Convert([.. encoding.GetPreamble(), .. encoding.GetBytes(Declaring(declared, "Probe"))]);
+
+        result.Should().Be(new MalformedXml($"{error}: line 1, column 31"));
+    }
+
+    [Theory]
+    [InlineData("cp037")]
+    [InlineData("cp864")]
+    public void A_table_that_moves_a_character_expat_reads_as_syntax_is_expats_unknown_encoding_at_the_name(
+        string declared)
+    {
+        Error(Declaring(declared, "Probe")).Should().Be("unknown encoding: line 1, column 30");
+    }
+
+    [Theory]
+    [InlineData(false, false, "", 1, 91)]
+    [InlineData(false, true, "", 1, 93)]
+    [InlineData(true, false, "", 1, 90)]
+    [InlineData(true, true, "", 1, 92)]
+    [InlineData(false, false, "\n", 2, 0)]
+    [InlineData(false, false, "\r\n", 2, 0)]
+    [InlineData(false, false, "é", 1, 91)]
+    public void An_8_bit_name_over_UTF_16_is_an_invalid_token_at_the_first_byte_00_after_the_declaration(
+        bool bigEndian,
+        bool byteOrderMark,
+        string between,
+        int line,
+        int column)
+    {
+        var encoding = new UnicodeEncoding(bigEndian, byteOrderMark);
+        var xml = $"<?xml version=\"1.0\" encoding=\"windows-1252\"?>{between}<r>x</r>";
+
+        var result = XmlBody.Convert([.. encoding.GetPreamble(), .. encoding.GetBytes(xml)]);
+
+        result.Should().Be(new MalformedXml($"not well-formed (invalid token): line {line}, column {column}"));
+    }
+
+    [Theory]
+    [InlineData(false, false, 90)]
+    [InlineData(false, true, 92)]
+    [InlineData(true, false, 90)]
+    public void An_8_bit_name_over_UTF_16_with_nothing_after_the_declaration_is_no_element_found_at_the_end(
+        bool bigEndian,
+        bool byteOrderMark,
+        int column)
+    {
+        var encoding = new UnicodeEncoding(bigEndian, byteOrderMark);
+        const string xml = "<?xml version=\"1.0\" encoding=\"windows-1252\"?>";
+
+        var result = XmlBody.Convert([.. encoding.GetPreamble(), .. encoding.GetBytes(xml)]);
+
+        result.Should().Be(new MalformedXml($"no element found: line 1, column {column}"));
+    }
+
+    [Theory]
+    [InlineData("x-no-such", "unknown encoding: x-no-such")]
+    [InlineData("utf-32", "multi-byte encodings are not supported")]
+    public void A_name_Python_refuses_is_refused_with_Pythons_text_over_UTF_16_too(string declared, string error)
+    {
+        var xml = Declaring(declared, "Probe");
+
+        var result = XmlBody.Convert([.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(xml)]);
+
+        result.Should().Be(new MalformedXml(error));
+    }
+
+    [Fact]
+    public void A_bare_ampersand_is_an_invalid_token_at_the_character_after_it_counted_in_characters()
+    {
+        Error("<root><text>åäöåäö</text>&</root>").Should().Be("not well-formed (invalid token): line 1, column 26");
     }
 
     [Theory]
     [InlineData("<root><to>a</root>")]
     [InlineData("<!DOCTYPE root [<!ENTITY x SYSTEM \"file:///c:/windows/win.ini\">]><root><text>&x;</text></root>")]
-    [InlineData(Utf16Declared)]
     [InlineData("<root><text>&foo;</text></root>")]
     [InlineData("<root><text lang=\"&foo;\">Hej</text></root>")]
     public void Other_xml_that_is_not_well_formed_is_an_invalid_token(string xml)
     {
         Error(xml).Should().MatchRegex(@"^not well-formed \(invalid token\): line 1, column \d+$");
     }
+
+    /// <summary>A send whose declaration names the encoding, its <c>text</c> holding the text given.</summary>
+    internal static string Declaring(string encoding, string text) =>
+        $"<?xml version=\"1.0\" encoding=\"{encoding}\"?><root><to>sms:+46701740605</to><text>{text}</text></root>";
+
+    internal static Encoding CodePage(int codePage) => CodePagesEncodingProvider.Instance.GetEncoding(codePage)!;
+
+    /// <summary>A send in ASCII declaring the encoding, its <c>text</c> holding the bytes given.</summary>
+    private static byte[] Declaring(string encoding, byte[] text) =>
+    [
+        .. Encoding.ASCII.GetBytes(
+            $"<?xml version=\"1.0\" encoding=\"{encoding}\"?><root><to>sms:+46701740605</to><text>"),
+        .. text,
+        .. "</text></root>"u8,
+    ];
 
     private static ConvertedXml Converted(byte[] body) => XmlBody.Convert(body).Should().BeOfType<ConvertedXml>().Which;
 
