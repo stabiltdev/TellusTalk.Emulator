@@ -198,7 +198,8 @@ The emulator refuses:
   - a `to` or `text` that is absent, null or empty, `0` and `false` included (`key: to is missing or empty`), or of
     another type than `to` takes (a string, a list or an object) or `text` takes (a string);
   - a `reply_to` or `report_to` that is null, a number or a boolean;
-  - an `sms_validity_time` or `sms_max_parts` that is null;
+  - an `sms_validity_time` or `sms_max_parts` that Python's `int()` cannot read, such as null, `"abc"`, `"1.0"` or
+    `[1]` (`Invalid sms_max_parts not an int: abc`); a number with a fraction, `true` and `false` pass;
   - a character set, `sms_character_set` or, when that is absent or null, `sms_format`, that is neither null nor a
     string, or a string other than `optimize`, `gsm`, `unicode` or `binary`, matched exactly; and a binary SMS whose
     `sms_udh` is absent, null or empty, `0` and `false` included;
@@ -268,8 +269,9 @@ element holding elements an object; and any other element its text as a string, 
 as TellusTalk stripped `text`. Attributes are ignored. From there it is read as that JSON, with strings where JSON has
 numbers and booleans: a whole number in `sms_max_parts` counts, as TellusTalk was seen to count one, and `"true"` in
 `sms_flash` sends a flash SMS, as it does in JSON. Such a string carries no `wrong-json-type` warning, since XML has
-nothing but text; a list or an object where a string is due carries one. It is refused as that JSON is, such as with
-`key: text is of type list expected (str)` for two `text` elements.
+nothing but text. A flag other than `true` or `false`, such as `<sms_flash>yes</sms_flash>`, which TellusTalk accepts
+without its reading being known, carries one, and so does a list or an object where a string is due. It is refused as
+that JSON is, such as with `key: text is of type list expected (str)` for two `text` elements.
 
 The encoding comes from the byte order mark or the XML declaration, such as
 `<?xml version="1.0" encoding="ISO-8859-1"?>`, and without either is UTF-16 if the body starts with `<` in UTF-16, else

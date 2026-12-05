@@ -139,13 +139,19 @@ internal static class SendRequestRules
                 $"400 Bad Request: {field} is of type <class '{PythonText.TypeName(value)}'>. Expected (list,dict,str)");
 
     private static RefusedByTellusTalk? ValidityTime(SendRequestBody body) =>
-        NullCount(body.SmsValidityTime, "sms_validity_time");
+        Count(body.SmsValidityTime, "sms_validity_time");
 
-    private static RefusedByTellusTalk? MaxParts(SendRequestBody body) => NullCount(body.SmsMaxParts, "sms_max_parts");
+    private static RefusedByTellusTalk? MaxParts(SendRequestBody body) => Count(body.SmsMaxParts, "sms_max_parts");
 
-    /// <summary>Only null was seen refused; K8 took <c>"2"</c> and <c>"60"</c>, so what else it refuses is not guessed.</summary>
-    private static RefusedByTellusTalk? NullCount(JsonElement value, string field) =>
-        value.ValueKind == JsonValueKind.Null ? new RefusedByTellusTalk($"Invalid {field} not an int: None") : null;
+    /// <summary>
+    /// K8 was seen to refuse <c>null</c>, <c>"abc"</c>, <c>"1.0"</c> and <c>[1]</c> and to take <c>"2"</c>,
+    /// <c>1.5</c> and <c>true</c>, which reads as Python's <c>int()</c> run on the value, so whatever <c>int()</c>
+    /// raises on is refused.
+    /// </summary>
+    private static RefusedByTellusTalk? Count(JsonElement value, string field) =>
+        value.ValueKind == JsonValueKind.Undefined || PythonText.Int(value) is not null
+            ? null
+            : new RefusedByTellusTalk($"Invalid {field} not an int: {PythonText.Of(value)}");
 
     /// <summary>
     /// K8 was seen to check the deprecated <c>sms_format</c> in place of an absent <c>sms_character_set</c>, naming it

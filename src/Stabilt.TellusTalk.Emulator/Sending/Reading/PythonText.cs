@@ -6,11 +6,13 @@ using System.Text.Json;
 namespace Stabilt.TellusTalk.Emulator.Sending.Reading;
 
 /// <summary>
-/// A parsed JSON value as Python's <c>str()</c> prints it. K8 runs on Python and puts such a value into its refusals, so
-/// Python's rules decide the rendering, not only the values that were observed.
+/// A parsed JSON value as Python's <c>str()</c> prints it and <c>int()</c> reads it. K8 runs on Python and puts such a
+/// value into its refusals, so Python's rules decide both, not only the values that were observed.
 /// </summary>
 internal static class PythonText
 {
+    private const int MaxIntDigits = 4300;
+
     public static string Of(JsonElement value) => value.ValueKind == JsonValueKind.String
         ? value.GetString()!
         : Repr(value);
@@ -38,6 +40,74 @@ internal static class PythonText
         JsonValueKind.Number => IsZero(value.GetRawText()),
         _ => false,
     };
+
+    /// <summary>
+    /// Python's <c>int()</c> of the value, or null where it raises, as Python documents it: a bool is 0 or 1, a float
+    /// is truncated toward zero and infinity raises, and a string is read in base 10 as optional whitespace, an
+    /// optional <c>+</c> or <c>-</c>, Unicode decimal digits (category Nd) with single underscores between them, and
+    /// optional whitespace. The whitespace <c>int()</c> skips is exactly .NET's, although <c>str.strip()</c> also
+    /// removes U+001C to U+001F, and by default <c>int()</c> refuses more than 4,300 digits.
+    /// </summary>
+    public static BigInteger? Int(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.True => BigInteger.One,
+        JsonValueKind.False => BigInteger.Zero,
+        JsonValueKind.Number => IntOfNumber(value.GetRawText()),
+        JsonValueKind.String => IntOfString(value.GetString()!),
+        _ => null,
+    };
+
+    private static BigInteger? IntOfNumber(string raw)
+    {
+        if (IsInteger(raw))
+        {
+            return BigInteger.Parse(raw, CultureInfo.InvariantCulture);
+        }
+
+        var number = double.Parse(raw, CultureInfo.InvariantCulture);
+
+        return double.IsInfinity(number) ? null : new BigInteger(number);
+    }
+
+    private static BigInteger? IntOfString(string text)
+    {
+        var characters = text
+            .EnumerateRunes()
+            .Select(AsAscii)
+            .ToArray();
+        var number = new string(characters).Trim(' ');
+        var negative = number is ['-', ..];
+        var groups = (number is ['+' or '-', ..] ? number[1..] : number).Split('_');
+        if (groups.Any(group => group.Length == 0 || !group.All(char.IsAsciiDigit)))
+        {
+            return null;
+        }
+
+        var digits = string.Concat(groups);
+        if (digits.Length > MaxIntDigits)
+        {
+            return null;
+        }
+
+        var magnitude = BigInteger.Parse(digits, CultureInfo.InvariantCulture);
+
+        return negative ? -magnitude : magnitude;
+    }
+
+    private static char AsAscii(Rune rune)
+    {
+        if (Rune.IsWhiteSpace(rune))
+        {
+            return ' ';
+        }
+
+        if (Rune.GetUnicodeCategory(rune) == UnicodeCategory.DecimalDigitNumber)
+        {
+            return (char)('0' + (int)Rune.GetNumericValue(rune));
+        }
+
+        return rune.IsAscii ? (char)rune.Value : '?';
+    }
 
     private static string Repr(JsonElement value) => value.ValueKind switch
     {

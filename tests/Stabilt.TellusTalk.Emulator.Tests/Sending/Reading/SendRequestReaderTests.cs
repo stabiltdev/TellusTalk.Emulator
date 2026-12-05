@@ -232,6 +232,17 @@ public sealed class SendRequestReaderTests
     }
 
     [Theory]
+    [InlineData("sms_max_parts", "\"abc\"", "abc")]
+    [InlineData("sms_validity_time", "\"1.0\"", "1.0")]
+    [InlineData("sms_max_parts", "[1]", "[1]")]
+    [InlineData("sms_validity_time", "\"abc\"", "abc")]
+    public void A_count_k8_was_seen_to_refuse_is_refused_with_its_text(string field, string value, string shown)
+    {
+        Read($$"""{"to":"sms:+46701740605","text":"Hej","{{field}}":{{value}}}""")
+            .Should().Be(new RefusedByTellusTalk($"Invalid {field} not an int: {shown}"));
+    }
+
+    [Theory]
     [InlineData("sms_max_parts", "\"2\"")]
     [InlineData("sms_validity_time", "\"60\"")]
     public void A_count_written_as_a_string_is_accepted_with_a_warning(string field, string value)
@@ -663,39 +674,173 @@ public sealed class SendRequestReaderTests
     }
 
     [Theory]
-    [InlineData("\"3\"", 3)]
-    [InlineData("\" 3 \"", 3)]
-    [InlineData("\"+3\"", 3)]
-    public void A_whole_number_written_as_a_string_in_sms_max_parts_counts(string value, int count)
+    [InlineData("3", 3)]
+    [InlineData(" 3 ", 3)]
+    [InlineData("+3", 3)]
+    [InlineData("-3", -3)]
+    [InlineData("007", 7)]
+    [InlineData("1_0", 10)]
+    [InlineData("1_000_000", 1000000)]
+    [InlineData("٢", 2)]
+    [InlineData("１２", 12)]
+    [InlineData("1٢", 12)]
+    [InlineData("𝟐", 2)]
+    public void A_string_in_sms_max_parts_counts_as_Pythons_int_reads_it(string value, int count)
+    {
+        Accepted(WithMaxParts(value)).MaxParts.Should().Be(count);
+    }
+
+    [Theory]
+    [InlineData(0x09)]
+    [InlineData(0x0A)]
+    [InlineData(0x85)]
+    [InlineData(0xA0)]
+    [InlineData(0x2028)]
+    [InlineData(0x3000)]
+    public void Whitespace_Pythons_int_skips_around_a_string_in_sms_max_parts_is_ignored(int whitespace)
+    {
+        var space = char.ConvertFromUtf32(whitespace);
+
+        Accepted(WithMaxParts($"{space}3{space}")).MaxParts.Should().Be(3);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("+")]
+    [InlineData("abc")]
+    [InlineData("three")]
+    [InlineData("1.0")]
+    [InlineData("3.0")]
+    [InlineData("1e3")]
+    [InlineData("0x10")]
+    [InlineData("1__0")]
+    [InlineData("_1")]
+    [InlineData("1_")]
+    [InlineData("+_1")]
+    [InlineData("+ 1")]
+    [InlineData("1 0")]
+    [InlineData("²")]
+    [InlineData("−1")]
+    public void A_string_in_sms_max_parts_that_Pythons_int_refuses_is_refused_as_k8_does(string value)
+    {
+        Read(WithMaxParts(value)).Should().Be(new RefusedByTellusTalk($"Invalid sms_max_parts not an int: {value}"));
+    }
+
+    [Theory]
+    [InlineData(0x00)]
+    [InlineData(0x1C)]
+    [InlineData(0x1F)]
+    [InlineData(0x200B)]
+    [InlineData(0xFEFF)]
+    public void A_character_Pythons_int_does_not_skip_beside_a_string_in_sms_max_parts_refuses_it(int character)
+    {
+        var value = $"{char.ConvertFromUtf32(character)}3";
+
+        Read(WithMaxParts(value)).Should().Be(new RefusedByTellusTalk($"Invalid sms_max_parts not an int: {value}"));
+    }
+
+    [Fact]
+    public void A_string_in_sms_max_parts_of_more_digits_than_Pythons_int_reads_is_refused()
+    {
+        var digits = new string('1', 4301);
+
+        Read(WithMaxParts(digits)).Should().Be(new RefusedByTellusTalk($"Invalid sms_max_parts not an int: {digits}"));
+    }
+
+    [Fact]
+    public void Underscores_and_the_sign_do_not_count_toward_the_digits_Pythons_int_reads()
+    {
+        var digits = "-" + string.Join('_', Enumerable.Repeat("1111", 1075));
+
+        Accepted(WithMaxParts(digits)).MaxParts.Should().Be(int.MinValue);
+    }
+
+    [Theory]
+    [InlineData("1.5", 1)]
+    [InlineData("-1.5", -1)]
+    [InlineData("0.99999999999999999", 1)]
+    [InlineData("1e3", 1000)]
+    [InlineData("true", 1)]
+    [InlineData("false", 0)]
+    public void A_number_or_a_boolean_in_sms_max_parts_counts_as_Pythons_int_reads_it(string value, int count)
     {
         Accepted($$"""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":{{value}}}""").MaxParts.Should().Be(count);
     }
 
     [Theory]
-    [InlineData("\"\"")]
-    [InlineData("\"3.0\"")]
-    [InlineData("\"three\"")]
-    public void A_string_in_sms_max_parts_that_is_no_whole_number_does_not_count(string value)
+    [InlineData("\"99999999999\"", int.MaxValue)]
+    [InlineData("\"-99999999999\"", int.MinValue)]
+    [InlineData("2147483648", int.MaxValue)]
+    [InlineData("1e300", int.MaxValue)]
+    public void A_count_beyond_the_range_of_an_int_is_read_as_the_nearest_int(string value, int count)
     {
-        var request = Accepted($$"""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":{{value}}}""");
+        Accepted($$"""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":{{value}}}""").MaxParts.Should().Be(count);
+    }
 
-        request.MaxParts.Should().BeNull();
-        request.Warnings.Should().ContainSingle().Which.Should().Be(new Warning(
+    [Theory]
+    [InlineData("""{"n": 1}""", "{'n': 1}")]
+    [InlineData("1e400", "inf")]
+    [InlineData("-1e400", "-inf")]
+    public void A_value_in_sms_max_parts_that_Pythons_int_refuses_is_refused_with_its_python_text(
+        string value,
+        string shown)
+    {
+        Read($$"""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":{{value}}}""")
+            .Should().Be(new RefusedByTellusTalk($"Invalid sms_max_parts not an int: {shown}"));
+    }
+
+    [Fact]
+    public void A_fraction_in_sms_max_parts_counts_its_whole_part_without_a_warning()
+    {
+        var request = Accepted("""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":1.5}""");
+
+        request.MaxParts.Should().Be(1);
+        request.Warnings.Should().BeEmpty();
+        request.SmsWarnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void True_in_sms_max_parts_counts_one_with_a_warning_that_TellusTalks_reading_is_unknown()
+    {
+        var request = Accepted("""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":true}""");
+
+        request.MaxParts.Should().Be(1);
+        request.Warnings.Should().Equal(new Warning(
             WarningCodes.WrongJsonType,
             "sms_max_parts",
             "'sms_max_parts' should be a number; TellusTalk accepts the request, " +
             "but how it reads the value is unknown."));
+        request.SmsWarnings.Should().BeEmpty();
     }
 
     [Fact]
-    public void A_whole_number_written_as_a_string_in_sms_max_parts_is_warned_about_with_how_the_emulator_reads_it()
+    public void False_in_sms_max_parts_counts_zero_which_is_warned_about_as_below_one()
     {
-        Accepted("""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":"3"}""")
+        var request = Accepted("""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":false}""");
+
+        request.MaxParts.Should().Be(0);
+        request.Warnings.Should().ContainSingle().Which.Code.Should().Be(WarningCodes.WrongJsonType);
+        request.SmsWarnings.Should().Equal(new Warning(
+            WarningCodes.MaxPartsInvalid,
+            "sms_max_parts",
+            "sms_max_parts is 0; the specification's minimum is 1, so the emulator uses the " +
+            "user's Max number of parts."));
+    }
+
+    [Theory]
+    [InlineData("3", 3)]
+    [InlineData("99999999999", int.MaxValue)]
+    public void A_whole_number_written_as_a_string_in_sms_max_parts_is_warned_about_with_how_the_emulator_reads_it(
+        string value,
+        int count)
+    {
+        Accepted(WithMaxParts(value))
             .Warnings.Should().ContainSingle().Which.Should().Be(new Warning(
                 WarningCodes.WrongJsonType,
                 "sms_max_parts",
-                "'sms_max_parts' should be a number; the emulator reads the string \"3\" as 3, " +
-                "as TellusTalk was seen to read one in an XML body."));
+                $"'sms_max_parts' should be a number; the emulator counts the string \"{value}\" as {count}, " +
+                "reading it as Python's int() does."));
     }
 
     [Fact]
@@ -709,6 +854,34 @@ public sealed class SendRequestReaderTests
         request.Warnings.Should().NotContain(warning => warning.Code == WarningCodes.WrongJsonType);
         request.Flash.Should().BeTrue();
         request.MaxParts.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("sms_flash", "true")]
+    [InlineData("sms_flash", "false")]
+    [InlineData("sms_single_thread", "true")]
+    [InlineData("sms_single_thread", "false")]
+    public void An_XML_bodys_flag_of_true_or_false_is_not_warned_about(string field, string value)
+    {
+        AcceptedXml($$"""{"to":"sms:+46701740605","text":"Hej","{{field}}":"{{value}}"}""")
+            .Warnings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("sms_flash", "yes")]
+    [InlineData("sms_flash", "True")]
+    [InlineData("sms_flash", "")]
+    [InlineData("sms_single_thread", "yes")]
+    public void An_XML_bodys_flag_other_than_true_or_false_is_warned_about_as_read_in_a_way_unknown(
+        string field,
+        string value)
+    {
+        AcceptedXml($$"""{"to":"sms:+46701740605","text":"Hej","{{field}}":"{{value}}"}""")
+            .Warnings.Should().Equal(new Warning(
+                WarningCodes.WrongJsonType,
+                field,
+                $"'{field}' should be true or false; TellusTalk accepts the request, " +
+                "but how it reads the value is unknown."));
     }
 
     [Fact]
@@ -857,6 +1030,10 @@ public sealed class SendRequestReaderTests
 
     private static SendRequest Accepted(string json) =>
         Read(json).Should().BeOfType<Accepted>().Subject.Request;
+
+    /// <summary>A send whose <c>sms_max_parts</c> is the string given, escaped as JSON needs it.</summary>
+    private static string WithMaxParts(string value) =>
+        JsonSerializer.Serialize(new { to = "sms:+46701740605", text = "Hej", sms_max_parts = value });
 
     private static IReadOnlyList<SendRequest> AcceptedList(string json) =>
         Read(json).Should().BeOfType<AcceptedList>().Subject.Requests;
