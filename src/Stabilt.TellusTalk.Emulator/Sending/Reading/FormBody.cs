@@ -8,8 +8,9 @@ using System.Text.Json;
 namespace Stabilt.TellusTalk.Emulator.Sending.Reading;
 
 /// <summary>
-/// A form send body as K8 reads one. K8 reads a form through Werkzeug and turns the names that begin <c>echo_</c> into
-/// the members of <c>echo</c>, so the body is decoded as Werkzeug does and not as ASP.NET's form reader would.
+/// A form send body as K8 reads one. K8 turns the names that begin <c>echo_</c> into the members of <c>echo</c>, and its
+/// own answers are Werkzeug's, so the body is decoded as Werkzeug 3.1.9 decodes a form and not as ASP.NET's form reader
+/// would.
 /// </summary>
 internal static class FormBody
 {

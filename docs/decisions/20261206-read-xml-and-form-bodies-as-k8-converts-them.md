@@ -52,8 +52,9 @@ every rule, refusal and warning of a JSON body. ASP.NET's form reader refuses mo
 what K8 takes; and a form rewritten as JSON text loses that its values are text, so `sms_max_parts=3` would carry a
 `wrong-json-type` warning. K8's `401` and `404` texts are Werkzeug's, so where K8 was not seen the form is decoded as
 Werkzeug 3.1.9 decodes it: an escape that does not decode as UTF-8 kept as written, a `%` without two hex digits kept,
-a body that is not UTF-8 read as having no fields, and the `charset` parameter ignored. A repeated `echo_` name is a
-list, `echo_` alone the member `""`, and the `echo_` names replace an `echo` beside them.
+a body that is not UTF-8 read as having no fields, and the `charset` parameter ignored. K8's validation errors are
+pydantic 2's, which rules out Werkzeug 2.2.3; between 2.3.8 and 3.1.9 the emulator follows the newer. A repeated
+`echo_` name is a list, `echo_` alone the member `""`, and the `echo_` names replace an `echo` beside them.
 
 ## Consequences
 
@@ -64,6 +65,6 @@ list, `echo_` alone the member `""`, and the `echo_` names replace an `echo` bes
   a value outside ASCII in the errors rest on readings. So do, in XML, mixed content, a root without child elements,
   stripping beyond `text`, parse errors other than an unexpected end and an unbound prefix, and a declared prefix. In a
   form, the decoding beyond what was seen rests on Werkzeug 3.1.9, where 2.2.3 reads a byte that does not decode as
-  U+FFFD and 2.3.8 answers a body that is not UTF-8 `413`; so do the `echo_` rules beyond `echo_probe`, and the
-  absence of a size limit.
+  U+FFFD and 2.3.8 answers a body that is not UTF-8 `413`. The `echo_` rules beyond `echo_probe` and the absence of a
+  size limit rest on readings of what was seen, not on Werkzeug, which does nothing with `echo_` names.
 - **Follow-up:** none.

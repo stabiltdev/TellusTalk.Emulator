@@ -562,7 +562,8 @@ is settled when someone observes the real thing.
   the emulator drops the text beside child elements, reads such a root as an empty object, strips every value as K8
   stripped `text`, keeps the whitespace between CDATA sections, and names an element by its local name whatever its
   prefix, so one local name in two namespaces is one repeated name, a list.
-- Whether K8 sends `<sms_flash>true</sms_flash>` as a flash SMS, as it sends `"true"` in JSON; the emulator does.
+- Whether K8 sends `<sms_flash>true</sms_flash>`, or `sms_flash=true` in a form, as a flash SMS, as it sends `"true"` in
+  JSON; the emulator does.
 - How K8 answers XML nested deeper than 65 elements, the root counted; the emulator reads it as an empty object, as it
   reads the JSON body such XML becomes, nested deeper than 64 objects, so it is refused for its `to`.
 - Which error K8 gives for an empty XML body, and for XML that is not well-formed other than by an unexpected end, an
@@ -628,12 +629,13 @@ is settled when someone observes the real thing.
   not decode written back as its escape in upper case, and any other `%` kept; nothing stripped, so a byte order mark
   stays in the first name; and a body that is not UTF-8 read as having no fields, so it is refused as an empty body is.
   The emulator matches the type without regard to case and ignores the `charset` parameter. Werkzeug 2.2.3 reads a
-  byte that does not decode as U+FFFD, and 2.3.8 answers a body that is not UTF-8 `413`; the emulator follows 3.1.9,
-  as K8's validation errors, which are pydantic 2's, point to a code base from mid-2023 or later.
+  byte that does not decode as U+FFFD, and 2.3.8 answers a body that is not UTF-8 `413`. K8's validation errors are
+  pydantic 2's, which rules out 2.2.3; between 2.3.8 and 3.1.9 the emulator follows the newer.
 - How K8 reads a repeated `echo_` name, `echo_` alone, and `echo` beside `echo_` names; the emulator makes a list of a
   repeated name's values, as of any repeated name, reads `echo_` alone as the member `""`, and lets the object of the
   `echo_` names replace `echo`, at the place of the first of them.
-- Whether K8 limits the size of a form body or the number of its fields; the emulator does not.
+- Whether K8 limits the size of a form body or the number of its fields; the emulator sets no limit of its own, so
+  only Kestrel's default cap on a request body, 30,000,000 bytes, applies, as to every body.
 - How K8 writes a value in its validator's errors that is no ASCII string, such as a decimal or a letter such as `å`;
   the emulator writes it as it writes the answer to a send.
 - How K8 answers a list of one send object and a list whose objects have several recipients, and what its log shows
