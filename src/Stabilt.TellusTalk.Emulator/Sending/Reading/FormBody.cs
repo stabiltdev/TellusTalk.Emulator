@@ -139,7 +139,10 @@ internal static class FormBody
                 }
                 else
                 {
-                    WriteValues(writer, group.Select(pair => pair.Value).ToList());
+                    var values = group
+                        .Select(pair => pair.Value)
+                        .ToList();
+                    WriteValues(writer, values);
                 }
             }
 
@@ -159,7 +162,10 @@ internal static class FormBody
             .GroupBy(pair => pair.Member!, StringComparer.Ordinal))
         {
             writer.WritePropertyName(member.Key);
-            WriteValues(writer, member.Select(pair => pair.Value).ToList());
+            var values = member
+                .Select(pair => pair.Value)
+                .ToList();
+            WriteValues(writer, values);
         }
 
         writer.WriteEndObject();
