@@ -112,10 +112,10 @@ internal static class SendRequestReader
     }
 
     /// <summary>
-    /// The fields <see cref="XmlBody"/> converts an XML body into. XML has nothing but text, so a string the emulator
-    /// reads as a number or a flag is no wrong type there.
+    /// The fields <see cref="XmlBody"/> or <see cref="FormBody"/> converts a body into. XML and forms have nothing but
+    /// text, so a string the emulator reads as a number or a flag is no wrong type there.
     /// </summary>
-    public static ReadResult ReadXml(JsonElement fields) => ReadObject(fields, valuesAreText: true);
+    public static ReadResult ReadConverted(JsonElement fields) => ReadObject(fields, valuesAreText: true);
 
     private static ReadResult ReadObject(JsonElement root, bool valuesAreText)
     {

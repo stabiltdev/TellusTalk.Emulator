@@ -134,7 +134,7 @@ internal sealed class SendEndpoint : IEndpoint
     /// <summary>K8 was seen to answer XML that is not well-formed with expat's error as a server error.</summary>
     private static (ReadResult Read, string RawRequest) ReadXml(byte[] body) => XmlBody.Convert(body) switch
     {
-        ConvertedXml converted => (SendRequestReader.ReadXml(converted.Fields), converted.Text),
+        ConvertedXml converted => (SendRequestReader.ReadConverted(converted.Fields), converted.Text),
         MalformedXml malformed => (new FailedInTellusTalk(malformed.Error), string.Empty),
         var conversion => throw new InvalidOperationException($"The XML conversion '{conversion}' has no reading."),
     };
