@@ -380,18 +380,26 @@
                         <label for="request-sent">As sent</label>
                     </fieldset>
                 </div>
-                @if (IsXml(message))
+                @if (ConvertedCaption(message) is { } caption)
                 {
-                    <p class="tt-sub readable">The fields as TellusTalk reads them from the XML.</p>
+                    <p class="tt-sub readable">@caption</p>
                 }
                 <pre class="readable">@ReadableRequest(message)</pre>
                 <pre class="sent">@message.RawRequest</pre>
             </section></text>;
 
-    private static bool IsXml(Message message) => BodyFormats.Of(message.RequestContentType) == BodyFormat.Xml;
+    private static bool IsConverted(Message message) =>
+        BodyFormats.Of(message.RequestContentType) is BodyFormat.Xml or BodyFormat.Form;
 
-    /// <summary>The readable view is JSON, so an XML body is shown as the fields read from it.</summary>
-    private static string ReadableRequest(Message message) => IsXml(message)
+    private static string? ConvertedCaption(Message message) => BodyFormats.Of(message.RequestContentType) switch
+    {
+        BodyFormat.Xml => "The fields as TellusTalk reads them from the XML.",
+        BodyFormat.Form => "The fields as TellusTalk reads them from the form.",
+        _ => null,
+    };
+
+    /// <summary>The readable view is JSON, so an XML or form body is shown as the fields read from it.</summary>
+    private static string ReadableRequest(Message message) => IsConverted(message)
         ? ReadableJson.Write(JsonSerializer.SerializeToElement(message.Request.Fields), MaskedAddresses(message))
         : ReadableJson.Write(message.RawRequest, MaskedAddresses(message));
 
@@ -410,11 +418,11 @@
                 StringComparer.Ordinal);
 
     /// <summary>
-    /// A JSON list's body holds the other send objects' addresses too, which only reading it again gives; an XML body
-    /// holds one send object.
+    /// A JSON list's body holds the other send objects' addresses too, which only reading it again gives; an XML or
+    /// form body holds one send object.
     /// </summary>
     private static IReadOnlyList<SendRequest> BodyRequests(Message message) =>
-        !IsXml(message) && SendRequestReader.Read(message.RawRequest) is AcceptedList list
+        !IsConverted(message) && SendRequestReader.Read(message.RawRequest) is AcceptedList list
             ? list.Requests
             : [message.Request];
 

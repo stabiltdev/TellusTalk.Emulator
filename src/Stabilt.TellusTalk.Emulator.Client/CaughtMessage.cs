@@ -42,7 +42,7 @@ public sealed record CaughtMessage
 
     /// <summary>
     /// The request's fields as TellusTalk read them: as they arrived in JSON, unknown ones and wrong JSON types
-    /// included, and as strings, lists and objects from an XML body.
+    /// included, and as strings, lists and objects from an XML or form body.
     /// </summary>
     public IReadOnlyDictionary<string, JsonElement> Fields { get; init; } = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
 
@@ -52,7 +52,7 @@ public sealed record CaughtMessage
 
     public IReadOnlyList<CaughtReply> Replies { get; init; } = [];
 
-    /// <summary>The request's body as it arrived, an XML body decoded.</summary>
+    /// <summary>The request's body as it arrived, an XML body decoded and a form with its escapes as written.</summary>
     public string Request { get; init; } = string.Empty;
 
     /// <summary>The request's Content-Type header as sent.</summary>

@@ -203,7 +203,7 @@ public sealed class DeliveryReportTests
     {
         var converted = XmlBody.Convert(Encoding.UTF8.GetBytes(XmlBodyTests.EchoAsElements))
             .Should().BeOfType<ConvertedXml>().Subject;
-        var request = SendRequestReader.ReadXml(converted.Fields).Should().BeOfType<Accepted>().Subject.Request;
+        var request = SendRequestReader.ReadConverted(converted.Fields).Should().BeOfType<Accepted>().Subject.Request;
         var message = new MessageFactory(_time, Options.Create(new EmulatorOptions()))
             .Create([request], "tester", converted.Text, "application/xml")
             .Messages

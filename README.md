@@ -43,7 +43,7 @@ It sends nothing onward. Its only outgoing calls are the delivery reports and th
 | Platform | K8, `k8api.tellustalk.com` | The legacy platform, `api.tellustalk.com`; the HTTP-GET API; e-mail-to-SMS |
 | API | `POST /send/v1` | K8's other APIs |
 | Channel | SMS, with every field the specification defines for it; e-mail, fax, MMS, voice and groups, caught and listed | A view of their own, reports and hold-back for e-mail, fax, MMS, voice and groups; `log:` addresses, secure messages, signatures and payments, which are refused |
-| Body | JSON and XML, a list of send objects as one job, and TellusTalk's refusals of a body it does not read as a send | Form bodies |
+| Body | JSON, XML and forms, a list of send objects as one job, and TellusTalk's refusals of a body it does not read as a send | |
 | Delivery reports | JSON, XML or a form to http(s) URLs, automatically and on request | Reports by e-mail or SMS, other report formats, retries |
 | Replies | A reply to an SMS from a reply number, joined to the newest message as TellusTalk joins it and posted to `reply_to` | The e-mail TellusTalk sends for a message without `reply_to`; replies on other channels |
 | Storage | In memory | Persistence: a restart empties the lists |
@@ -219,10 +219,10 @@ The emulator refuses:
   null (`'NoneType' object is not iterable`), or one holding an item without `pop`, such as a string's characters
   (`'str' object has no attribute 'pop'`). A list of objects, as the specification has it, passes. It comes before the
   refusals of the fields after `text`;
-- what it cannot record, each with a `text/plain` body that begins `TellusTalk Emulator:` and says it is the
-  emulator's limit: a form body (`415`); and with a `400`, recipient objects (the form secure messages and signatures
-  take) as `to` or in it, a `to` list holding something other than an address, and a `log:` recipient, which
-  TellusTalk answers with a `log_href` the emulator cannot give.
+- what it cannot record, each with a `400` and a `text/plain` body that begins `TellusTalk Emulator:` and says it is
+  the emulator's limit: recipient objects (the form secure messages and signatures take) as `to` or in it, a `to` list
+  holding something other than an address, and a `log:` recipient, which TellusTalk answers with a `log_href` the
+  emulator cannot give.
 
 In a list of send objects, the first object refused refuses the list, with that object's answer, and nothing in the
 list is caught.
@@ -286,6 +286,22 @@ with `unknown encoding` where the name begins; one of expat's names that disagre
 over UTF-8, with `encoding specified in XML declaration is incorrect` there; and another name over UTF-16 bytes, and
 UTF-32 bytes, with `not well-formed (invalid token)`. A message's `request` is the XML decoded. What TellusTalk was not
 seen doing with XML, and what the emulator does there, is in [k8-behaviour.md](docs/k8-behaviour.md).
+
+## Form bodies
+
+A form body, sent as `application/x-www-form-urlencoded`, is converted into the fields of a JSON object: each name a
+field, in the order the names first appear; a repeated name a list, as TellusTalk read two `to`; each name that begins
+`echo_` a member of an `echo` object, named by the rest, as TellusTalk read `echo_probe=WF2&echo_n=1` as
+`{"probe": "WF2", "n": "1"}`; and `echo` alone a string, as TellusTalk read it. From there it is read as an XML body's
+fields are, so a count such as `sms_max_parts=2`, and `true` or `false` in a flag such as `sms_flash`, carry no
+`wrong-json-type` warning. It is refused as that JSON is, such as with `key: text is of type list expected (str)` for
+two `text`.
+
+The form is decoded as Werkzeug, which TellusTalk's own answers point to, decodes one, whatever the type's `charset`:
+in names and values alike, `+` is a space and an escape such as `%C3%A5` a byte; the bytes are read as UTF-8, and a
+byte that does not decode is kept as its escape, in upper case. A body that is not UTF-8 has no fields, so it is refused
+as an empty body is. A message's `request` is the form as sent. What TellusTalk was not seen doing with forms, and what
+the emulator does there, is in [k8-behaviour.md](docs/k8-behaviour.md).
 
 ## The answer
 
@@ -543,7 +559,7 @@ A message:
   A message from a list of send objects has its own object's fields in `fields`, and the whole list in `request`.
 - `requestContentType` is the request's `Content-Type` as sent, such as `application/json; charset=utf-8`.
 - For an XML send, `fields` holds what TellusTalk read from it, each value a string, a list or an object, and `request`
-  the XML as decoded.
+  the XML as decoded. For a form send, `fields` holds what TellusTalk read from it, and `request` the form as sent.
 - `channel` is `sms`, `email`, `fax`, `mms`, `voice` or `group`. For another channel than SMS, `to` is its address
   after the prefix, `text` is the request's `text` as sent, and `sender` and `parts` are `null`.
 - `sender.shown` is what the phone shows. A name over 11 characters, from `sms_originator_text`, `subject` or a Sender

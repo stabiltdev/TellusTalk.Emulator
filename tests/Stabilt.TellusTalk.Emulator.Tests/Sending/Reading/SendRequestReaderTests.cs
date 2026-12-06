@@ -1040,5 +1040,5 @@ public sealed class SendRequestReaderTests
 
     /// <summary>The fields as the XML conversion gives them, written as JSON.</summary>
     private static SendRequest AcceptedXml(string fields) =>
-        SendRequestReader.ReadXml(JsonElement.Parse(fields)).Should().BeOfType<Accepted>().Subject.Request;
+        SendRequestReader.ReadConverted(JsonElement.Parse(fields)).Should().BeOfType<Accepted>().Subject.Request;
 }
