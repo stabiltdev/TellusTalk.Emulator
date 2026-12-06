@@ -11,7 +11,7 @@ namespace Stabilt.TellusTalk.Emulator.Sending.Reading;
 /// An XML send body as K8 reads one. K8 parses it with Python's expat into the structure its JSON path reads, so a body
 /// that is not well-formed is answered with expat's error, whose lines count from 1 and columns from 0.
 /// </summary>
-internal static class XmlBody
+internal static partial class XmlBody
 {
     private const string NoElementFound = "no element found";
     private const string UnboundPrefix = "unbound prefix";
@@ -22,33 +22,22 @@ internal static class XmlBody
     private static readonly IReadOnlySet<string> DocumentScope = new HashSet<string>(StringComparer.Ordinal) { "xml" };
 
     /// <summary>
-    /// The code pages of the encodings expat reads itself. The reader also reads UTF-32 under a declaration, which
-    /// expat does not, so such a body is answered as not well-formed.
+    /// The four-byte starts of a UCS-4 body, a byte order mark or a <c>&lt;</c> in each of UCS-4's four byte orders,
+    /// with the column of the U+0000 expat meets first. Expat reads each as UTF-16, so it meets one after a byte order
+    /// mark or a <c>&lt;</c>, the mark counted, and at once where the body starts <c>00 00</c>. The reader names the
+    /// <c>&lt;</c> before a U+0000, and the text it is given has no byte order mark, so such a body is answered before
+    /// it is decoded.
     /// </summary>
-    private static readonly HashSet<int> ExpatsEncodings =
+    private static readonly (byte[] Start, int Column)[] Ucs4Starts =
     [
-        Encoding.UTF8.CodePage,
-        Encoding.Unicode.CodePage,
-        Encoding.BigEndianUnicode.CodePage,
-        Encoding.Latin1.CodePage,
-        Encoding.ASCII.CodePage,
-    ];
-
-    /// <summary>
-    /// The four-byte starts of a UCS-4 body that the emulator refuses before the reader sees it: a byte order mark or
-    /// a <c>&lt;</c>, in each of UCS-4's four byte orders. Each holds U+0000 in every encoding expat reads, so none
-    /// starts a well-formed body.
-    /// </summary>
-    private static readonly byte[][] Ucs4Starts =
-    [
-        [0x00, 0x00, 0xFE, 0xFF],
-        [0xFF, 0xFE, 0x00, 0x00],
-        [0x00, 0x00, 0xFF, 0xFE],
-        [0xFE, 0xFF, 0x00, 0x00],
-        [0x00, 0x00, 0x00, 0x3C],
-        [0x3C, 0x00, 0x00, 0x00],
-        [0x00, 0x00, 0x3C, 0x00],
-        [0x00, 0x3C, 0x00, 0x00],
+        ([0x00, 0x00, 0xFE, 0xFF], 0),
+        ([0xFF, 0xFE, 0x00, 0x00], 1),
+        ([0x00, 0x00, 0xFF, 0xFE], 0),
+        ([0xFE, 0xFF, 0x00, 0x00], 1),
+        ([0x00, 0x00, 0x00, 0x3C], 0),
+        ([0x3C, 0x00, 0x00, 0x00], 1),
+        ([0x00, 0x00, 0x3C, 0x00], 0),
+        ([0x00, 0x3C, 0x00, 0x00], 1),
     ];
 
     /// <summary>The writer stops at the depth a JSON body is read to.</summary>
@@ -60,44 +49,38 @@ internal static class XmlBody
 
     public static XmlConversion Convert(byte[] body)
     {
-        // System.Xml's UCS-4 decoder can throw on the reader's first read, so such a body never reaches the reader.
-        if (Ucs4Starts.Any(start => body.AsSpan().StartsWith(start)))
+        foreach (var (start, column) in Ucs4Starts)
         {
-            return Malformed(InvalidToken, 1, 0);
+            if (body.AsSpan().StartsWith(start))
+            {
+                return Malformed(InvalidToken, 1, column);
+            }
         }
 
-        return Parse(body);
+        return ReadInItsEncoding(body);
     }
 
-    private static XmlConversion Parse(byte[] body)
+    /// <summary>The reader is given text, so an encoding a declaration names never changes how it reads.</summary>
+    private static XmlConversion Parse(string text)
     {
-        using var stream = new BodyStream(body);
+        using var input = new BodyReader(text);
 
-        // The constructor decodes the body's first bytes, so it fails as reading does; and disposing the reader closes
-        // the stream, which the catch still reads.
+        // The reader reads as it is made, so it is made where a failure to read is caught; and disposing it closes the
+        // input, whose end the catch still reads.
         XmlTextReader? reader = null;
-        Encoding? encoding = null;
         var document = new Element(DocumentScope);
         var open = new Stack<Element>();
         open.Push(document);
         try
         {
-            reader = Reader(stream);
+            reader = Reader(input);
             while (reader.Read())
             {
-                // The reader names its encoding only while it reads, not once it has ended or failed.
-                encoding ??= reader.Encoding!;
-                if (!ExpatsEncodings.Contains(encoding.CodePage) || DeclaresUcs4(reader))
-                {
-                    return Malformed(InvalidToken, 1, 0);
-                }
-
                 switch (reader.NodeType)
                 {
                     case XmlNodeType.Element:
                         if (Open(reader, open) is { } unbound)
                         {
-                            var text = Decode(body, encoding, DecoderFallback.ReplacementFallback);
                             var column = ColumnInCharacters(text, unbound.Line, unbound.Column);
 
                             return Malformed(UnboundPrefix, unbound.Line, column);
@@ -118,7 +101,7 @@ internal static class XmlBody
         }
         catch (XmlException exception)
         {
-            return AtFault(body, encoding, exception, stream.Ended);
+            return AtFault(text, exception, input.Ended);
         }
         finally
         {
@@ -126,19 +109,11 @@ internal static class XmlBody
         }
 
         // The reader throws on a document without a root element, so the document holds exactly one.
-        return Converted(body, encoding!, document.Children[0].Element);
+        return new ConvertedXml(Fields(document.Children[0].Element), text);
     }
 
-    /// <summary>
-    /// System.Xml keeps the bytes' encoding under a declaration of <c>ucs-4</c>, so the reader names an encoding
-    /// expat reads for a body that names one it does not.
-    /// </summary>
-    private static bool DeclaresUcs4(XmlTextReader reader) =>
-        reader.NodeType == XmlNodeType.XmlDeclaration
-        && string.Equals(reader.GetAttribute("encoding"), "ucs-4", StringComparison.OrdinalIgnoreCase);
-
-    private static XmlTextReader Reader(Stream stream) =>
-        new(stream)
+    private static XmlTextReader Reader(TextReader input) =>
+        new(input)
         {
             Namespaces = false,
 
@@ -153,24 +128,6 @@ internal static class XmlBody
             XmlResolver = null,
             WhitespaceHandling = WhitespaceHandling.All,
         };
-
-    /// <summary>
-    /// The reader leaves undecoded a byte that ends the body partway through a character, which expat refuses, so the
-    /// text is decoded strictly, and a byte that does not decode is an invalid token where it stands.
-    /// </summary>
-    private static XmlConversion Converted(byte[] body, Encoding encoding, Element root)
-    {
-        try
-        {
-            return new ConvertedXml(Fields(root), Decode(body, encoding, DecoderFallback.ExceptionFallback));
-        }
-        catch (DecoderFallbackException exception)
-        {
-            var (line, column) = End(encoding.GetString(Content(body, encoding)[..exception.Index]));
-
-            return Malformed(InvalidToken, line, column);
-        }
-    }
 
     /// <summary>
     /// Adds the element the reader is on to its parent, and opens it unless it is empty, or gives the place of an
@@ -303,14 +260,11 @@ internal static class XmlBody
 
     /// <summary>
     /// Expat names the body's end when the document stops short, and the reader names that place too. The reader names
-    /// no place for a missing root, a DTD, or a UTF-16 declaration without a byte order mark, and only a missing root
-    /// is found at the body's end. The others sit before the root, so they are put at the body's start, a choice no
-    /// answer of K8's was seen to confirm.
+    /// no place for a missing root or a DTD, and only a missing root is found at the body's end. A DTD sits before the
+    /// root, so it is put at the body's start, a choice no answer of K8's was seen to confirm.
     /// </summary>
-    private static MalformedXml AtFault(byte[] body, Encoding? encoding, XmlException exception, bool ended)
+    private static MalformedXml AtFault(string text, XmlException exception, bool ended)
     {
-        // The reader's UTF-8 throws on an invalid byte, which may be what stopped it, so this decoding replaces one.
-        var text = Decode(body, encoding, DecoderFallback.ReplacementFallback);
         var (line, column) = End(text);
         if (exception.LineNumber == 0)
         {
@@ -380,21 +334,6 @@ internal static class XmlBody
         return starts;
     }
 
-    /// <summary>
-    /// The body without the encoding's byte order mark, decoded with the fallback given; UTF-8 when the reader had no
-    /// encoding yet.
-    /// </summary>
-    private static string Decode(byte[] body, Encoding? encoding, DecoderFallback fallback)
-    {
-        var decoding = (Encoding)(encoding ?? Encoding.UTF8).Clone();
-        decoding.DecoderFallback = fallback;
-
-        return decoding.GetString(Content(body, decoding));
-    }
-
-    private static ReadOnlySpan<byte> Content(byte[] body, Encoding encoding) =>
-        body.AsSpan().StartsWith(encoding.Preamble) ? body.AsSpan(encoding.Preamble.Length) : body;
-
     private static MalformedXml Malformed(string error, int line, int column) =>
         new(string.Create(CultureInfo.InvariantCulture, $"{error}: line {line}, column {column}"));
 
@@ -407,28 +346,23 @@ internal static class XmlBody
         public StringBuilder Text { get; } = new();
     }
 
-    /// <summary>
-    /// The body, telling whether the reader has come to its end: asked for more than it holds, or found it empty. The
-    /// reader sizes its buffer by the stream's length, so it asks an empty one for nothing.
-    /// </summary>
-    private sealed class BodyStream(byte[] body) : MemoryStream(body)
+    /// <summary>The body's text, telling whether the reader has asked it for more than it holds.</summary>
+    private sealed class BodyReader(string text) : StringReader(text)
     {
-        private bool _readPastEnd;
+        public bool Ended { get; private set; }
 
-        public bool Ended => _readPastEnd || Length == 0;
-
-        public override int Read(byte[] buffer, int offset, int count)
+        public override int Read(char[] buffer, int index, int count)
         {
-            var read = base.Read(buffer, offset, count);
-            _readPastEnd |= count > 0 && read == 0;
+            var read = base.Read(buffer, index, count);
+            Ended |= count > 0 && read == 0;
 
             return read;
         }
 
-        public override int Read(Span<byte> buffer)
+        public override int Read(Span<char> buffer)
         {
             var read = base.Read(buffer);
-            _readPastEnd |= !buffer.IsEmpty && read == 0;
+            Ended |= !buffer.IsEmpty && read == 0;
 
             return read;
         }
