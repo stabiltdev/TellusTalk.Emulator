@@ -18,6 +18,8 @@ public sealed class SendEndpointTests
 
     private const string XmlProbe = "<root><to>sms:+46701740605</to><text>Probe XML</text></root>";
 
+    private const string FormProbe = "to=sms%3A%2B46701740605&text=Probe+form";
+
     private const string UnauthorizedText =
         "The server could not verify that you are authorized to access the URL requested. You either supplied the wrong " +
         "credentials (e.g. a bad password), or your browser doesn't understand how to supply the credentials required.";
@@ -59,17 +61,125 @@ public sealed class SendEndpointTests
     }
 
     [Fact]
-    public async Task A_form_body_is_refused_as_the_emulators_limit()
+    public async Task A_form_send_is_caught_and_answered_as_a_form_as_K8_answers_it()
     {
         await using var emulator = new EmulatorFactory();
 
-        using var response = await emulator.Send(Probe, contentType: "application/x-www-form-urlencoded");
+        using var response = await emulator.Send(FormProbe, contentType: "application/x-www-form-urlencoded");
 
-        response.StatusCode.Should().Be(HttpStatusCode.UnsupportedMediaType);
-        response.Content.Headers.ContentType!.ToString().Should().Be("text/plain; charset=utf-8");
-        (await Body(response)).Should().Be(
-            "TellusTalk Emulator: the emulator takes JSON and XML bodies only. " +
-            "TellusTalk itself also takes form bodies.");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/x-www-form-urlencoded");
+        (await Body(response)).Should().MatchRegex(
+            "^job_id=(?<id>[0-9a-f]{32})&job_size=1&job_uuid=\\k<id>&log_uuid=\\k<id>$");
+        var message = Store(emulator).List().Should().ContainSingle().Subject;
+        message.Text.Should().Be("Probe form");
+        message.RawRequest.Should().Be(FormProbe);
+        message.RequestContentType.Should().Be("application/x-www-form-urlencoded");
+    }
+
+    [Theory]
+    [InlineData("application/x-www-form-urlencoded; charset=utf-8")]
+    [InlineData("APPLICATION/X-WWW-FORM-URLENCODED")]
+    public async Task Every_form_type_is_read_as_a_form(string contentType)
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(FormProbe, contentType: contentType);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Store(emulator).List().Should().ContainSingle().Which.Text.Should().Be("Probe form");
+    }
+
+    [Fact]
+    public async Task A_form_send_is_answered_in_the_format_Accept_names()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            FormProbe,
+            contentType: "application/x-www-form-urlencoded",
+            accept: "application/json");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/json");
+    }
+
+    [Theory]
+    [InlineData("to=sms%3A%2B46701740605&text=a&text=b", "key: text is of type list expected (str)")]
+    [InlineData("to=sms%3A%2B46701740605", "key: text is missing or empty")]
+    public async Task A_form_is_refused_as_K8_refuses_one(string form, string text)
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(form, contentType: "application/x-www-form-urlencoded");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be(text);
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_form_body_that_is_not_UTF_8_is_refused_as_an_empty_body()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            [0x74, 0x65, 0x78, 0x74, 0x3D, 0xE5],
+            "application/x-www-form-urlencoded");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be("key: to is missing or empty");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_forms_count_and_flag_are_read_without_a_wrong_type_warning()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            FormProbe + "&sms_flash=true&sms_max_parts=2",
+            contentType: "application/x-www-form-urlencoded");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var message = Store(emulator).List().Should().ContainSingle().Subject;
+        message.Request.Flash.Should().BeTrue();
+        message.Request.MaxParts.Should().Be(2);
+        message.Warnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_forms_echo_names_are_its_echo_without_an_unknown_field_warning()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            FormProbe + "&echo_probe=WF2&echo_n=1",
+            contentType: "application/x-www-form-urlencoded");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var message = Store(emulator).List().Should().ContainSingle().Subject;
+        message.Request.Body.Echo.GetRawText().Should().Be("""{"probe":"WF2","n":"1"}""");
+        message.Warnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_forms_report_address_carries_its_settings()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            FormProbe + "&report_to=https%3A%7B%22content_type%22%3A%22application%2Fx-www-form-urlencoded%22%7D" +
+            "%3A%2F%2Fexample.se%2Freports",
+            contentType: "application/x-www-form-urlencoded");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var message = Store(emulator).List().Should().ContainSingle().Subject;
+        var address = message.Request.ReportTo.Should().ContainSingle().Subject;
+        address.ContentType.Should().Be("application/x-www-form-urlencoded");
+        address.Target.Should().Be("https://example.se/reports");
     }
 
     [Fact]
@@ -560,7 +670,7 @@ public sealed class SendEndpointTests
 
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized, Probe, "application/json", null)]
-    [InlineData(HttpStatusCode.UnsupportedMediaType, Probe, "application/x-www-form-urlencoded", "tester")]
+    [InlineData(HttpStatusCode.OK, FormProbe, "application/x-www-form-urlencoded", "tester")]
     [InlineData(HttpStatusCode.BadRequest, Probe, "text/plain", "tester")]
     [InlineData(HttpStatusCode.BadRequest, "[1]", "application/json", "tester")]
     [InlineData(HttpStatusCode.BadRequest, """{"to":"log:+46701740605","text":"Hej"}""", "application/json", "tester")]

@@ -620,6 +620,20 @@ is settled when someone observes the real thing.
   hands the bytes of another type to the validator, as for any other type.
 - What K8 does with `attachments` as elements; the emulator reads one element holding elements as an object and
   several as a list, and answers them as it answers the same JSON.
+- How K8 decodes a form beyond what was seen, such as an escape that does not decode as UTF-8, a `%` without two hex
+  digits, a body that is not UTF-8, a pair without `=`, an empty pair, a byte order mark, and the type in another case
+  or with a `charset` parameter. K8's `401` and `404` texts are Werkzeug's, and the emulator reads a form as Werkzeug
+  3.1.9 does: split on `&` alone, an empty pair skipped and a pair without `=` given the value `""`; in names and
+  values alike, `+` a space and `%` with two hex digits a byte, a run of such bytes read as UTF-8 and a byte that does
+  not decode written back as its escape in upper case, and any other `%` kept; nothing stripped, so a byte order mark
+  stays in the first name; and a body that is not UTF-8 read as having no fields, so it is refused as an empty body is.
+  The emulator matches the type without regard to case and ignores the `charset` parameter. Werkzeug 2.2.3 reads a
+  byte that does not decode as U+FFFD, and 2.3.8 answers a body that is not UTF-8 `413`; the emulator follows 3.1.9,
+  as K8's validation errors, which are pydantic 2's, point to a code base from mid-2023 or later.
+- How K8 reads a repeated `echo_` name, `echo_` alone, and `echo` beside `echo_` names; the emulator makes a list of a
+  repeated name's values, as of any repeated name, reads `echo_` alone as the member `""`, and lets the object of the
+  `echo_` names replace `echo`, at the place of the first of them.
+- Whether K8 limits the size of a form body or the number of its fields; the emulator does not.
 - How K8 writes a value in its validator's errors that is no ASCII string, such as a decimal or a letter such as `å`;
   the emulator writes it as it writes the answer to a send.
 - How K8 answers a list of one send object and a list whose objects have several recipients, and what its log shows

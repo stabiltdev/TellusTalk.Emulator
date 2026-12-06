@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [ADR 20261206-read-xml-and-form-bodies-as-k8-converts-them](20261206-read-xml-and-form-bodies-as-k8-converts-them.md)
 date: 2026-12-04
 deciders: [Peter Hedberg]
 supersedes: [ADR 20261129-take-a-list-of-send-objects-as-one-job](20261129-take-a-list-of-send-objects-as-one-job.md)

@@ -13,9 +13,6 @@ namespace Stabilt.TellusTalk.Emulator.Sending;
 /// <summary>TellusTalk's own K8 send API, at the path TellusTalk serves it.</summary>
 internal sealed class SendEndpoint : IEndpoint
 {
-    private const string NotJsonOrXml =
-        "TellusTalk Emulator: the emulator takes JSON and XML bodies only. TellusTalk itself also takes form bodies.";
-
     // The headers' filter comes first, so the answer to a failure carries the headers too.
     public RouteHandlerBuilder Map(IEndpointRouteBuilder builder) => builder
         .MapPost("send/v1", Handle)
@@ -46,11 +43,6 @@ internal sealed class SendEndpoint : IEndpoint
         CancellationToken cancellationToken)
     {
         var format = BodyFormats.Of(contentType);
-        if (format == BodyFormat.Form)
-        {
-            return Refusals.EmulatorLimit(StatusCodes.Status415UnsupportedMediaType, NotJsonOrXml);
-        }
-
         var (read, rawRequest) = Read(format, await Bytes(body, cancellationToken));
 
         IReadOnlyList<SendRequest>? requests = read switch
@@ -95,7 +87,12 @@ internal sealed class SendEndpoint : IEndpoint
 
         var answerFormat = AnswerFormats.Choose(
             context.Request.GetTypedHeaders().Accept,
-            format == BodyFormat.Xml ? AnswerFormat.Xml : AnswerFormat.Json);
+            format switch
+            {
+                BodyFormat.Xml => AnswerFormat.Xml,
+                BodyFormat.Form => AnswerFormat.Form,
+                _ => AnswerFormat.Json,
+            });
 
         return new SendAccepted(SendResponse.From(job, requests), answerFormat);
     }
@@ -109,13 +106,14 @@ internal sealed class SendEndpoint : IEndpoint
     }
 
     /// <summary>
-    /// The body read as its format says, and its text as a message keeps it: empty for a body of another type and for
-    /// XML that is not well-formed, which are refused.
+    /// The body read as its format says, and its text as a message keeps it: empty for a body of another type, for XML
+    /// that is not well-formed and for a form that is not UTF-8, which are refused.
     /// </summary>
     private static (ReadResult Read, string RawRequest) Read(BodyFormat format, byte[] body) => format switch
     {
         BodyFormat.Json => ReadJson(body),
         BodyFormat.Xml => ReadXml(body),
+        BodyFormat.Form => ReadForm(body),
         _ => (SendRequestReader.ReadUnparsed(body.Length), string.Empty),
     };
 
@@ -138,4 +136,11 @@ internal sealed class SendEndpoint : IEndpoint
         MalformedXml malformed => (new FailedInTellusTalk(malformed.Error), string.Empty),
         var conversion => throw new InvalidOperationException($"The XML conversion '{conversion}' has no reading."),
     };
+
+    private static (ReadResult Read, string RawRequest) ReadForm(byte[] body)
+    {
+        var form = FormBody.Convert(body);
+
+        return (SendRequestReader.ReadConverted(form.Fields), form.Text);
+    }
 }

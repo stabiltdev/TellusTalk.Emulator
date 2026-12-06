@@ -867,6 +867,51 @@ public sealed class PageTests
     }
 
     [Fact]
+    public async Task A_form_request_is_shown_readable_as_the_fields_TellusTalk_read_and_as_sent_as_a_form()
+    {
+        await using var emulator = new EmulatorFactory();
+        const string body = "to=sms%3A%2B46701740605&text=Probe+form";
+        await SendForm(emulator, body);
+
+        using var page = await Page(emulator);
+
+        var request = page.QuerySelector("#detail .tt-request")!;
+        request.QuerySelector("p.readable")!.TextContent.Should().Be(
+            "The fields as TellusTalk reads them from the form.");
+        request.QuerySelector("pre.readable")!.TextContent.Should().Be(
+            """
+            {
+              "to": "sms:+46701740605",
+              "text": "Probe form"
+            }
+            """.ReplaceLineEndings("\n"));
+        request.QuerySelector("pre.sent")!.TextContent.Should().Be(body);
+    }
+
+    [Fact]
+    public async Task The_readable_request_of_a_form_send_masks_header_values()
+    {
+        await using var emulator = new EmulatorFactory();
+        const string body =
+            "to=sms%3A%2B46701740605&text=Hej" +
+            "&report_to=https%3A%7B%22headers%22%3A%7B%22Authorization%22%3A%22Basic+dGVzdA%3D%3D%22%7D%7D" +
+            "%3A%2F%2Fexample.se%2Freports";
+        await SendForm(emulator, body);
+
+        using var page = await Page(emulator);
+
+        page.QuerySelector("#detail .tt-request pre.readable")!.TextContent.Should().Be(
+            """
+            {
+              "to": "sms:+46701740605",
+              "text": "Hej",
+              "report_to": "https:{\"headers\":{\"Authorization\":\"••••••\"}}://example.se/reports"
+            }
+            """.ReplaceLineEndings("\n"));
+        page.QuerySelector("#detail .tt-request pre.sent")!.TextContent.Should().Be(body);
+    }
+
+    [Fact]
     public async Task The_readable_request_of_a_list_masks_the_header_values_of_every_send_object()
     {
         await using var emulator = new EmulatorFactory();
@@ -1124,6 +1169,12 @@ public sealed class PageTests
     private static async Task SendXml(EmulatorFactory emulator, string xml)
     {
         using var response = await emulator.Send(xml, contentType: "application/xml");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    private static async Task SendForm(EmulatorFactory emulator, string form)
+    {
+        using var response = await emulator.Send(form, contentType: "application/x-www-form-urlencoded");
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
