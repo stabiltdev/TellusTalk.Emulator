@@ -91,6 +91,35 @@ public sealed class SendEndpointTests
     }
 
     [Fact]
+    public async Task A_form_with_two_to_is_a_send_to_two_recipients()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            "to=sms%3A%2B46701740605&to=sms%3A%2B46701740606&text=Probe+form",
+            contentType: "application/x-www-form-urlencoded");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Body(response)).Should().MatchRegex("^job_id=(?<id>[0-9a-f]{32})&job_size=2&job_uuid=\\k<id>$");
+        Store(emulator).List()
+            .Select(message => message.To.Address)
+            .Should().BeEquivalentTo(["+46701740605", "+46701740606"]);
+    }
+
+    [Fact]
+    public async Task A_forms_charset_is_ignored_and_its_bytes_are_read_as_UTF_8()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            "to=sms%3A%2B46701740605&text=%C3%A5",
+            contentType: "application/x-www-form-urlencoded; charset=iso-8859-1");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Store(emulator).List().Should().ContainSingle().Which.Text.Should().Be("å");
+    }
+
+    [Fact]
     public async Task A_form_send_is_answered_in_the_format_Accept_names()
     {
         await using var emulator = new EmulatorFactory();
@@ -125,7 +154,7 @@ public sealed class SendEndpointTests
         await using var emulator = new EmulatorFactory();
 
         using var response = await emulator.Send(
-            [0x74, 0x65, 0x78, 0x74, 0x3D, 0xE5],
+            [.. Encoding.ASCII.GetBytes("to=sms%3A%2B46701740605&text="), 0xE5],
             "application/x-www-form-urlencoded");
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
