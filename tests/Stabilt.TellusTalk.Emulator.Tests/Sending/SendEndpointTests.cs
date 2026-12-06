@@ -135,6 +135,19 @@ public sealed class SendEndpointTests
     }
 
     [Fact]
+    public async Task An_empty_form_body_is_refused_as_an_empty_object()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(string.Empty, contentType: "application/x-www-form-urlencoded");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be("key: to is missing or empty");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_forms_count_and_flag_are_read_without_a_wrong_type_warning()
     {
         await using var emulator = new EmulatorFactory();
