@@ -323,6 +323,9 @@ for the sender fields.
   Expected (list,dict,str)` and `... <class 'int'>. Expected (list,dict,str)`; `reply_to` alike, named `reply_to`.
 - **2026-11-17:** `sms_validity_time: null` and `sms_max_parts: null` → `Invalid sms_validity_time not an int: None` and
   `Invalid sms_max_parts not an int: None`.
+- **2026-12-04:** `sms_max_parts` that is `"abc"` or `[1]`, and `sms_validity_time: "1.0"` → `Invalid sms_max_parts not
+  an int: abc`, `... [1]` and `Invalid sms_validity_time not an int: 1.0`; `sms_max_parts` of `1.5`, and of `true` →
+  accepted.
 - **2026-11-17:** `sms_header` that is `null` or `123` → `Invalid sms_header not a string: None` and `... 123`.
 - **2026-11-17:** `sms_character_set: 1`, and `sms_format: 1` without `sms_character_set` → `Invalid sms_character_set
   not a string: 1` both times.
@@ -380,6 +383,11 @@ for the sender fields.
   `<![CDATA[Probe WX2: åäö & <b>CDATA</b>]]>` as the text → a report whose `text` was `Probe WX2: åäö & <b>CDATA</b>`.
 - **2026-12-04:** `<sms_max_parts>1</sms_max_parts>` beside 261 GSM characters → a report whose `text` was the first
   160 and `quantity` `1`, so the string was read as a count.
+- **2026-12-04:** `<sms_max_parts>abc</sms_max_parts>`, `<sms_max_parts>1.0</sms_max_parts>` and
+  `<sms_validity_time>abc</sms_validity_time>` → `400` with `Invalid sms_max_parts not an int: abc`, `... 1.0` and
+  `Invalid sms_validity_time not an int: abc`. Of the three, only `"sms_max_parts": "abc"` was also sent as JSON, and
+  K8 answered it alike.
+- **2026-12-04:** `<sms_flash>yes</sms_flash>`, and `<sms_single_thread>yes</sms_single_thread>` → each accepted.
 - **2026-12-04:** `<sms_header/>`, and `<text lang="sv">` → each accepted.
 - **2026-12-04:** `<root xmlns="urn:probe">` with `to` and `text` in that namespace → accepted, so a field in a
   default namespace is named by its element's local name. `<x:to>` without a declaration of `x` → `500` with
@@ -479,15 +487,22 @@ is settled when someone observes the real thing.
   first character or key, and a list on its first item that is a string, number, boolean or `null`; `[]`, `{}`, `""`
   and a list of objects or lists pass.
 - The types not tried in the fields above: a decimal or a boolean in `to`, a list or an object in `text` or
-  `sms_header`, a decimal or a boolean in `report_to` and `reply_to`, and in the counts any value but `null`, `"2"` and
-  `"60"`. The emulator refuses every type but a string in `text` and `sms_header`, every value but a string, a list or
-  an object in `to`, `report_to` and `reply_to`, and only `null` in the counts.
-- What K8 does with a whole number written as a string in a JSON body's `sms_max_parts`, which it accepts; the emulator
-  counts it, as K8 counted one in an XML body.
-- What K8 does with an `sms_max_parts` or `sms_validity_time` string that is empty or no whole number, such as an XML
-  body's `<sms_max_parts/>`; the emulator takes it without a count, and refuses only `null`.
-- Whether K8 reads `"true"` in `sms_single_thread` as true; the emulator does, as K8 sent `"true"` in `sms_flash` as
-  flash.
+  `sms_header`, and a decimal or a boolean in `report_to` and `reply_to`. The emulator refuses every type but a string
+  in `text` and `sms_header`, and every value but a string, a list or an object in `to`, `report_to` and `reply_to`.
+- Which values of `sms_validity_time` and `sms_max_parts` K8 refuses beyond `null`, `"abc"`, `"1.0"` and `[1]`, and
+  which it takes beyond `"2"`, `"60"`, `1.5` and `true`. K8's text reads as Python's `int()` run on the value, so the
+  emulator refuses what `int()` raises on, written as Python's `str()` writes it: a string other than optional
+  whitespace, an optional sign and decimal digits with single underscores between them, such as `""` (an XML body's
+  `<sms_max_parts/>`), `"1e3"`, `"0x10"` or `"1__0"`; a string of more than 4,300 digits, Python's default limit; an
+  object; and a number too large for a float, which Python's `json` reads as infinity, refused as `inf` on the reading
+  that K8 catches the `OverflowError` `int()` raises there as it catches the errors of the values seen. It takes every
+  other number, `false`, and a string of any Unicode decimal digits, such as `"٢"`.
+- How K8 counts what it takes in `sms_max_parts` other than a whole number, such as `"2"` in JSON, `1.5` or `true`; the
+  emulator counts what `int()` gives, `2`, `1` and `1`, and `false` as `0`, below the specification's minimum, so the
+  user's Max number of parts applies. A count beyond the range of a 32-bit integer it reads as the nearest one.
+- Whether K8 reads `"true"` in `sms_single_thread` as true, and how it reads another string, such as
+  `<sms_single_thread>yes</sms_single_thread>`, which it accepts; the emulator reads `"true"` as true, as K8 sent
+  `"true"` in `sms_flash` as flash, and any other string as false.
 - Whether the refusals and server errors of 2026-11-17 carry the headers of every other answer; the emulator gives
   them those headers, as K8's sender refusals were seen to carry them.
 - Whether `sms_format` stands in for an `sms_character_set` that is `null`, as it does for one that is absent; the
@@ -565,8 +580,8 @@ is settled when someone observes the real thing.
 - Whether a phone shows only the first 11 characters of a longer name that the user's Sender setting Text gives, and
   how it counts a character outside the GSM alphabet; the emulator cuts a name from `sms_originator_text`, `subject` or
   that setting to its first 11 code points, and never what a number field, a Number setting or the reply number gives.
-- Whether K8 sends another value of `sms_flash` as flash, such as `1`, which it accepts, `"True"` or `"yes"`; the
-  emulator marks `true` and `"true"` only.
+- Whether K8 sends another value of `sms_flash` as flash, such as `1` or `<sms_flash>yes</sms_flash>`, both of which
+  it accepts, or `"True"` or `"yes"`; the emulator marks `true` and `"true"` only.
 - How TellusTalk treats the other rules the warnings cover.
 - Which values a report's status takes besides `txtDELIVERED`, `txtDELIVERY_FAILED` and `txtBLOCKED`, and what
   TellusTalk's preliminary report is; the emulator sends those three, one report per message, whatever
