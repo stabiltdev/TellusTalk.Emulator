@@ -64,8 +64,8 @@ code: `src/Stabilt.TellusTalk.Emulator/Sending/Reading/`, and the request it rea
   a lookup by name. A field the request left out is `JsonValueKind.Undefined`, one sent as null is `Null`.
 - A new field goes on `SendRequestBody` with its `[JsonPropertyName]`, and its shape in `SendRequestRules.Shapes` when
   the schemas fix one; what K8 refuses or the specification forbids goes in `SendRequestRules`.
-- `SendRequest.Fields` holds the fields as they arrived, or as an XML body's were converted, unknown ones included, for
-  what is shown as sent: the page's other fields and the read API's `fields`.
+- `SendRequest.Fields` holds the fields as they arrived, or as an XML or form body's were converted, unknown ones
+  included, for what is shown as sent: the page's other fields and the read API's `fields`.
 - What the specification forbids becomes a `Warning` with a code from `WarningCodes`, never a refusal. A refusal of the
   emulator's own begins `TellusTalk Emulator:` and says it is the emulator's limit.
 - A send object the reader takes is an `Accepted`; a list of them is an `AcceptedList`, a request for each, which
