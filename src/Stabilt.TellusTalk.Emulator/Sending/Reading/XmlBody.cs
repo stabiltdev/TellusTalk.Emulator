@@ -60,8 +60,11 @@ internal static partial class XmlBody
         return ReadInItsEncoding(body);
     }
 
-    /// <summary>The reader is given text, so an encoding a declaration names never changes how it reads.</summary>
-    private static XmlConversion Parse(string text)
+    /// <summary>
+    /// The reader is given text, so an encoding a declaration names never changes how it reads. The text is the body
+    /// without its byte order mark, if it was <paramref name="marked"/> with one.
+    /// </summary>
+    private static XmlConversion Parse(string text, bool marked)
     {
         using var input = new BodyReader(text);
 
@@ -83,7 +86,7 @@ internal static partial class XmlBody
                         {
                             var column = ColumnInCharacters(text, unbound.Line, unbound.Column);
 
-                            return Malformed(UnboundPrefix, unbound.Line, column);
+                            return Malformed(UnboundPrefix, unbound.Line, column, marked);
                         }
 
                         break;
@@ -101,7 +104,7 @@ internal static partial class XmlBody
         }
         catch (XmlException exception)
         {
-            return AtFault(text, exception, input.Ended);
+            return AtFault(text, exception, input.Ended, marked);
         }
         finally
         {
@@ -263,19 +266,19 @@ internal static partial class XmlBody
     /// no place for a missing root or a DTD, and only a missing root is found at the body's end. A DTD sits before the
     /// root, so it is put at the body's start, a choice no answer of K8's was seen to confirm.
     /// </summary>
-    private static MalformedXml AtFault(string text, XmlException exception, bool ended)
+    private static MalformedXml AtFault(string text, XmlException exception, bool ended, bool marked)
     {
         var (line, column) = End(text);
         if (exception.LineNumber == 0)
         {
-            return ended ? Malformed(NoElementFound, line, column) : Malformed(InvalidToken, 1, 0);
+            return ended ? Malformed(NoElementFound, line, column, marked) : Malformed(InvalidToken, 1, 0, marked);
         }
 
         var place = ColumnInCharacters(text, exception.LineNumber, exception.LinePosition - 1);
 
         return exception.LineNumber == line && place == column
-            ? Malformed(NoElementFound, line, column)
-            : Malformed(InvalidToken, exception.LineNumber, place);
+            ? Malformed(NoElementFound, line, column, marked)
+            : Malformed(InvalidToken, exception.LineNumber, place, marked);
     }
 
     /// <summary>The line the text ends on, and the characters on it.</summary>
@@ -336,6 +339,13 @@ internal static partial class XmlBody
 
     private static MalformedXml Malformed(string error, int line, int column) =>
         new(string.Create(CultureInfo.InvariantCulture, $"{error}: line {line}, column {column}"));
+
+    /// <summary>
+    /// A place in the text of a body that was <paramref name="marked"/> with a byte order mark, which expat counts as a
+    /// column of the first line.
+    /// </summary>
+    private static MalformedXml Malformed(string error, int line, int column, bool marked) =>
+        Malformed(error, line, marked && line == 1 ? column + 1 : column);
 
     private sealed class Element(IReadOnlySet<string> prefixes)
     {

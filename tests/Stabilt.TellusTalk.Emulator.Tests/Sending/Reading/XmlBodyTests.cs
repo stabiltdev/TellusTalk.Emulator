@@ -267,6 +267,21 @@ public sealed class XmlBodyTests
         Converted([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(xml)]).Text.Should().Be(xml);
     }
 
+    [Theory]
+    [InlineData(
+        "<root><text>Probe YX4: a byte order mark.</text>&</root>",
+        "not well-formed (invalid token): line 1, column 50")]
+    [InlineData("<root><x:to>a</x:to></root>", "unbound prefix: line 1, column 7")]
+    [InlineData("<root><to>a</to>", "no element found: line 1, column 17")]
+    [InlineData("", "no element found: line 1, column 1")]
+    [InlineData("\n<root>&</root>", "not well-formed (invalid token): line 2, column 7")]
+    public void A_byte_order_mark_counts_as_a_column_of_the_first_line(string xml, string error)
+    {
+        var result = XmlBody.Convert([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(xml)]);
+
+        result.Should().Be(new MalformedXml(error));
+    }
+
     [Fact]
     public void A_body_nested_as_deep_as_a_JSON_body_is_read_keeps_its_fields()
     {
@@ -361,18 +376,18 @@ public sealed class XmlBodyTests
     {
         byte[] body = [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("<root/>"), 0x41];
 
-        XmlBody.Convert(body).Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 7"));
+        XmlBody.Convert(body).Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 8"));
     }
 
     [Theory]
-    [InlineData("4C6FA794")]
-    [InlineData("EFBBBF80")]
-    [InlineData("80")]
-    public void A_body_whose_first_bytes_do_not_decode_is_an_invalid_token_at_its_start(string bytes)
+    [InlineData("4C6FA794", 0)]
+    [InlineData("EFBBBF80", 1)]
+    [InlineData("80", 0)]
+    public void A_body_whose_first_bytes_do_not_decode_is_an_invalid_token_at_its_start(string bytes, int column)
     {
         var result = XmlBody.Convert(Convert.FromHexString(bytes));
 
-        result.Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 0"));
+        result.Should().Be(new MalformedXml($"not well-formed (invalid token): line 1, column {column}"));
     }
 
     [Theory]

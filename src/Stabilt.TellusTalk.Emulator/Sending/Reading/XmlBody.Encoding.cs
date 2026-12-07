@@ -97,17 +97,17 @@ internal static partial class XmlBody
     {
         var (detected, start) = Detect(body);
         var text = Decode(body, start, detected);
+        var marked = start > 0;
         if (Declaration().Match(text) is not { Success: true } declaration)
         {
-            return Parse(text);
+            return Parse(text, marked);
         }
 
         var name = declaration.Groups["name"];
-        var marked = start > 0;
         if (ExpatsEncodings.TryGetValue(name.Value, out var own))
         {
             return Agreeing(name.Value, own, detected) is { } encoding
-                ? Parse(Decode(body, start, encoding))
+                ? Parse(Decode(body, start, encoding), marked)
                 : AtName(IncorrectEncoding, text, name.Index, marked);
         }
 
@@ -123,16 +123,16 @@ internal static partial class XmlBody
             { Length: not 256 } => new MalformedXml(MultiByteEncodings),
             { } table when MovesExpatsSyntax(table) => AtName(UnknownEncoding, text, name.Index, marked),
             _ when detected is UnicodeEncoding => Utf16InATable(body, start, text),
-            { } table => Parse(Decode(body, start, table)),
+            { } table => Parse(Decode(body, start, table), marked),
         };
     }
 
-    /// <summary>Expat names where the name begins, a byte order mark on its line counted as a column.</summary>
+    /// <summary>Expat names where the name begins.</summary>
     private static MalformedXml AtName(string error, string text, int name, bool marked)
     {
         var (line, column) = End(text[..name]);
 
-        return Malformed(error, line, marked && line == 1 ? column + 1 : column);
+        return Malformed(error, line, column, marked);
     }
 
     /// <summary>

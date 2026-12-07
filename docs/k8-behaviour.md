@@ -424,6 +424,9 @@ charset=utf-8` and its text alone as the body.
 - **2026-12-04:** UTF-8 without a declaration, `<root><text>åäöåäö</text>&</root>` → `not well-formed (invalid token):
   line 1, column 26`. Counted from 0, the `&` is character 25 and byte 31, and the `<` after it character 26 and byte
   32, so expat counts columns in characters and names the character after a bare `&`.
+- **2026-12-07:** UTF-8 with a byte order mark and without a declaration,
+  `<root><text>Probe YX4: a byte order mark.</text>&</root>` → `not well-formed (invalid token): line 1, column 50`.
+  Counted from 0 after the mark, the `<` after the `&` is character 49, so expat counts the byte order mark as a column.
 
 ### Form bodies
 
@@ -594,11 +597,9 @@ is settled when someone observes the real thing.
 - How K8 answers UTF-32 other than UTF-32LE; the emulator answers `not well-formed (invalid token)` at the first U+0000
   expat meets, reading the body as UTF-16 by its first two bytes: at column 1 for a body that starts `FE FF 00 00` or
   `00 3C 00 00`, as K8 answered `FF FE 00 00` and `3C 00 00 00`, and at column 0 for one that starts `00 00`.
-- Whether K8 counts a byte order mark as a column elsewhere than before a UTF-32 body's first U+0000, where its column
-  1 shows it counted one. pyexpat counts it at a declaration's name, at the invalid token after a switch to a codec's
-  table and in `no element found` at the end of such a body; the emulator counts it where it finds the place itself,
-  at a declaration's name and in a body it reads as UTF-32 or as UTF-16 under another name, and counts from
-  after the mark at a place .NET's reader names.
+- Whether K8 counts a byte order mark as a column at every place on the first line. It was seen counted before an
+  invalid token and before a UTF-32 body's first U+0000; pyexpat counts it at every place on the first line, and the
+  emulator does.
 - Which names Python finds a codec for. The emulator knows Python's names for its Unicode codecs as Python 3.10 lists
   them: those of UTF-8, such as `utf8` and `utf-8-sig`, read ASCII, and those of UTF-16, UTF-32 and UTF-7, such as
   `utf16` and `utf-7`, are `multi-byte encodings are not supported`. It looks any other name up in .NET as written,
