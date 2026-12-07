@@ -187,6 +187,7 @@ internal static class SendRequestReader
             OriginatorNumber = ReadString(body.SmsOriginatorNumber),
             CharacterSet = ReadCharacterSet(body),
             MaxParts = ReadCount(body.SmsMaxParts),
+            ValidityTime = ReadCount(body.SmsValidityTime),
             Udh = ReadString(body.SmsUdh),
             SingleThread = body.SmsSingleThread.ValueKind == JsonValueKind.True ||
                 IsString(body.SmsSingleThread, "true"),

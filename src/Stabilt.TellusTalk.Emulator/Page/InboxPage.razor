@@ -161,7 +161,7 @@
                     <dt>Job id</dt>
                     <dd>@message.JobId</dd>
                     <dt>Valid for</dt>
-                    <dd>@(Shown(message.Request.Body.SmsValidityTime) is { } validity ? $"{validity} seconds" : "Operator default")</dd>
+                    <dd>@(message.Request.ValidityTime is { } validity ? Seconds(validity) : "Operator default")</dd>
                     @RequestRows(message, ShownFields)
                 </dl>
                 @if (message.Request.ReportTo.Count > 0)
@@ -581,4 +581,6 @@
         JsonValueKind.String => value.GetString(),
         _ => value.GetRawText(),
     };
+
+    private static string Seconds(int count) => count == 1 ? "1 second" : $"{count} seconds";
 }

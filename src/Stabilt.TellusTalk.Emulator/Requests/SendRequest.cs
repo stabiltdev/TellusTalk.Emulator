@@ -22,6 +22,9 @@ internal sealed record SendRequest
 
     public int? MaxParts { get; init; }
 
+    /// <summary>How many seconds the SMS stays valid, as K8 reads <c>sms_validity_time</c>.</summary>
+    public int? ValidityTime { get; init; }
+
     public string? Udh { get; init; }
 
     public bool SingleThread { get; init; }

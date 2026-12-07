@@ -710,6 +710,32 @@ public sealed class PageTests
         details.Should().NotContainKeys("Billing id", "Echo");
     }
 
+    [Theory]
+    [InlineData("1.5", "1 second")]
+    [InlineData("true", "1 second")]
+    [InlineData("\"60\"", "60 seconds")]
+    [InlineData("\" 60 \"", "60 seconds")]
+    public async Task The_validity_time_is_shown_as_the_seconds_TellusTalk_reads(string value, string shown)
+    {
+        await using var emulator = new EmulatorFactory();
+        var id = await Send(emulator, $$"""{"to":"sms:+46701740605","text":"Hej","sms_validity_time":{{value}}}""");
+
+        using var page = await Page(emulator, $"?id={id}");
+
+        Details(page)["Valid for"].Should().Be(shown);
+    }
+
+    [Fact]
+    public async Task A_forms_validity_time_is_shown_as_the_seconds_TellusTalk_reads()
+    {
+        await using var emulator = new EmulatorFactory();
+        await SendForm(emulator, "to=sms%3A%2B46701740605&text=Hej&sms_validity_time=60");
+
+        using var page = await Page(emulator);
+
+        Details(page)["Valid for"].Should().Be("60 seconds");
+    }
+
     [Fact]
     public async Task A_row_for_another_channel_shows_its_address_channel_and_subject()
     {
