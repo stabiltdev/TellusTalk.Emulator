@@ -203,6 +203,7 @@ public sealed class XmlBodyTests
 
     [Theory]
     [InlineData("<?xml version=\"1.0\" encoding=\"utf8\"?><text>å</text>", 43)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"utf8\"?><root><text>Probe YU1: åäö under utf8.</text></root>", 60)]
     [InlineData("<?xml version=\"1.0\" encoding=\"utf-8-sig\"?><r>åäö</r>", 45)]
     public void A_UTF_8_name_other_than_expats_own_refuses_a_byte_outside_ASCII_where_it_stands(
         string xml,
@@ -599,6 +600,14 @@ public sealed class XmlBodyTests
         byte[] body = [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("<r/>"), 0x3D, 0xD8];
 
         XmlBody.Convert(body).Should().Be(new MalformedXml("partial character: line 1, column 5"));
+    }
+
+    [Fact]
+    public void A_byte_that_does_not_decode_in_an_elements_text_is_an_invalid_token_where_it_stands()
+    {
+        var body = Encoding.Latin1.GetBytes("<root><text>Probe YX6: a byte Ã that is not UTF-8.</text></root>");
+
+        XmlBody.Convert(body).Should().Be(new MalformedXml("not well-formed (invalid token): line 1, column 30"));
     }
 
     [Theory]

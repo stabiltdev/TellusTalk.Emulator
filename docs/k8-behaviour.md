@@ -407,6 +407,9 @@ for the sender fields.
   `partial character: line 1, column 65`, at the byte.
 - **2026-12-07:** a body that ends `</root`, without the end tag's `>` → `500` with
   `unclosed token: line 1, column 60`, at the `<` of `</root`.
+- **2026-12-07:** an empty body as `application/xml` → `500` with `no element found: line 1, column 0`.
+- **2026-12-07:** the bytes `C3 20`, which are not UTF-8, in `text` of a body without a declaration → `500` with
+  `not well-formed (invalid token): line 1, column 30`, at the byte `C3`.
 - **2026-12-04:** a number K8 blocks beside another recipient, and `report_to` `not an address` →
   `<root><job_id>…</job_id><job_uuid>…</job_uuid><invalid_report_to><address>not an address</address><error>Unknown Address Type</error></invalid_report_to><invalid_recipients><address>sms:+4670174067X</address><error>Number Not Numeric</error></invalid_recipients><job_size>2</job_size></root>`:
   a list of one object as one element holding the object's fields.
@@ -438,6 +441,8 @@ charset=utf-8` and its text alone as the body.
 - **2026-12-07:** UTF-8 with a byte order mark and without a declaration,
   `<root><text>Probe YX4: a byte order mark.</text>&</root>` → `not well-formed (invalid token): line 1, column 50`.
   Counted from 0 after the mark, the `<` after the `&` is character 49, so expat counts the byte order mark as a column.
+- **2026-12-07:** UTF-8 under `encoding="utf8"`, with `åäö` in the text → `not well-formed (invalid token): line 1,
+  column 60`, at the `å`, so `utf8` reads ASCII alone.
 
 ### Form bodies
 
@@ -580,11 +585,13 @@ is settled when someone observes the real thing.
   JSON; the emulator does.
 - How K8 answers XML nested deeper than 65 elements, the root counted; the emulator reads it as an empty object, as it
   reads the JSON body such XML becomes, nested deeper than 64 objects, so it is refused for its `to`.
-- Which error K8 gives for an empty XML body, and for XML that is not well-formed other than by an unexpected end, an
-  unbound prefix, a bare `&`, an entity that is not declared or what follows the root element, such as a byte that
-  does not decode; the emulator answers an empty body `no element found` at its end, as it answers a body that ends in
-  an element's content, and the others `not well-formed (invalid token)` at the place .NET's reader names, or at line
-  1, column 0 where it names none. It counts columns in characters, as K8 did, a surrogate pair as one.
+- Which error K8 gives for XML that is not well-formed other than by an unexpected end, an unbound prefix, a bare `&`,
+  an entity that is not declared, a byte that does not decode or what follows the root element, such as an end tag
+  that does not match its start tag, which pyexpat answers `mismatched tag`; the emulator answers
+  `not well-formed (invalid token)` at the place .NET's reader names, or at line 1, column 0 where it names none. It
+  counts columns in characters, as K8 did, a surrogate pair as one. That place is not always pyexpat's: `]]>` in an
+  element's text is refused at the first `]`, where pyexpat names the `>`, and a processing instruction whose target
+  is `XML` at the target, where pyexpat names the character after it.
 - How K8 refuses what follows the root element other than an element and part of a character. pyexpat reads
   whitespace, comments and processing instructions there, and refuses the first other token with
   `junk after document element` where it begins; a character that starts no token there, such as `&`, `=` or the `/`
@@ -623,7 +630,8 @@ is settled when someone observes the real thing.
   byte order mark that starts with whitespace is read. It reads UTF-8, UTF-16, UTF-16BE, UTF-16LE, ISO-8859-1 and
   US-ASCII itself, by those names without regard to case. pyexpat reads any other name with Python's codec of that
   name, a byte at a time, when the codec decodes the 256 byte values to 256 characters. So `utf8`, which is not
-  expat's name for UTF-8, reads ASCII alone, as Python's UTF-8 codec decodes no byte from `80` up on its own.
+  expat's name for UTF-8, reads ASCII alone, as K8 was seen to, since Python's UTF-8 codec decodes no byte from `80`
+  up on its own.
 - How K8 refuses an encoding other than those seen. pyexpat answers a name without a codec `unknown encoding: <name>`
   and a codec that does not give 256 characters `multi-byte encodings are not supported`, both without a place. One of
   expat's names over bytes of another width, and a UTF-16 name of the other byte order, are
