@@ -59,7 +59,7 @@ internal static partial class XmlBody
     /// </summary>
     private static int? DoctypeEnd(string text)
     {
-        var index = PrologEnd(text);
+        var index = PrologEnd(text, 0);
         if (!text.AsSpan(index).StartsWith(DoctypeStart, StringComparison.Ordinal))
         {
             return 0;
@@ -101,10 +101,11 @@ internal static partial class XmlBody
         return null;
     }
 
-    /// <summary>Where the whitespace, comments and processing instructions before a doctype or the root end.</summary>
-    private static int PrologEnd(string text)
+    /// <summary>
+    /// Where the whitespace, comments and processing instructions from the index on end, before a doctype or the root.
+    /// </summary>
+    private static int PrologEnd(string text, int index)
     {
-        var index = 0;
         while (true)
         {
             while (index < text.Length && text[index] is ' ' or '\t' or '\r' or '\n')

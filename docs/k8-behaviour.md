@@ -405,6 +405,8 @@ for the sender fields.
 - **2026-12-07:** `<x/>` after the root element → `500` with `junk after document element: line 1, column 63`, at the
   `<` of `<x/>`. The byte `C3` after the root element, where the body ends inside a character in UTF-8 →
   `partial character: line 1, column 65`, at the byte.
+- **2026-12-07:** a body that ends `</root`, without the end tag's `>` → `500` with
+  `unclosed token: line 1, column 60`, at the `<` of `</root`.
 - **2026-12-04:** a number K8 blocks beside another recipient, and `report_to` `not an address` →
   `<root><job_id>…</job_id><job_uuid>…</job_uuid><invalid_report_to><address>not an address</address><error>Unknown Address Type</error></invalid_report_to><invalid_recipients><address>sms:+4670174067X</address><error>Number Not Numeric</error></invalid_recipients><job_size>2</job_size></root>`:
   a list of one object as one element holding the object's fields.
@@ -580,9 +582,9 @@ is settled when someone observes the real thing.
   reads the JSON body such XML becomes, nested deeper than 64 objects, so it is refused for its `to`.
 - Which error K8 gives for an empty XML body, and for XML that is not well-formed other than by an unexpected end, an
   unbound prefix, a bare `&`, an entity that is not declared or what follows the root element, such as a byte that
-  does not decode; the emulator answers an empty body `no element found` at its end, as it answers a body that ends
-  early, and the others `not well-formed (invalid token)` at the place .NET's reader names, or at line 1, column 0
-  where it names none. It counts columns in characters, as K8 did, a surrogate pair as one.
+  does not decode; the emulator answers an empty body `no element found` at its end, as it answers a body that ends in
+  an element's content, and the others `not well-formed (invalid token)` at the place .NET's reader names, or at line
+  1, column 0 where it names none. It counts columns in characters, as K8 did, a surrogate pair as one.
 - How K8 refuses what follows the root element other than an element and part of a character. pyexpat reads
   whitespace, comments and processing instructions there, and refuses the first other token with
   `junk after document element` where it begins; a character that starts no token there, such as `&`, `=` or the `/`
@@ -590,6 +592,14 @@ is settled when someone observes the real thing.
   `unclosed token` where it begins, or `partial character` when the body ends inside a character. A UTF-16 body that
   ends with a byte left over is an unclosed token, and one that ends with half a surrogate pair a partial character.
   The emulator answers each so.
+- How K8 refuses a body that ends before its root element does, other than in its content or in an end tag. pyexpat
+  refuses the token the body ends inside with `unclosed token` where the token begins, or with `partial character`
+  when the body ends inside a character of the token; a CDATA section left open with `unclosed CDATA section` at the
+  end, or where it holds back a CR or the brackets that may begin the section's end; and content left open with
+  `no element found` at the end, or at a CR it holds back, or with `partial character` at a character the body ends
+  inside. It refuses a UTF-16 body that ends with a byte left over where it stops short of the byte, which in content
+  is an unclosed token at the byte unless the content ends in a CR or a bracket. The emulator answers each so, but for
+  a body that ends in its doctype, which it answers as .NET's reader refuses it.
 - How K8 reads a doctype beyond a name and an entity it declares, and an entity that is not declared elsewhere than in
   an element's text. pyexpat, as Python's ElementTree runs it, refuses one in an attribute's value with
   `undefined entity` where the element's start tag begins, and the emulator does. pyexpat fetches nothing, and refuses

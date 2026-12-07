@@ -319,6 +319,153 @@ public sealed class XmlBodyTests
         Error("<root>\n  <to>a</to>\n").Should().Be("no element found: line 3, column 0");
     }
 
+    [Theory]
+    [InlineData("<r>", "line 1, column 3")]
+    [InlineData("\n<r>", "line 2, column 3")]
+    [InlineData("<r>a", "line 1, column 4")]
+    [InlineData("<r>   ", "line 1, column 6")]
+    [InlineData("<r><a>x</a>", "line 1, column 11")]
+    [InlineData("<r>abc]", "line 1, column 7")]
+    [InlineData("<r>]]", "line 1, column 5")]
+    [InlineData("<r>abc]x", "line 1, column 8")]
+    [InlineData("<r>abc\r\n", "line 2, column 0")]
+    [InlineData("<!-- c --><r><![CDATA[x]]><a>&amp;</a>  ", "line 1, column 40")]
+    [InlineData("<r><a b=\"1\"/><c></c>&#65;<?pi?><!---->", "line 1, column 38")]
+    public void A_body_that_ends_in_an_elements_content_is_no_element_found_at_its_end(string xml, string place)
+    {
+        Error(xml).Should().Be($"no element found: {place}");
+    }
+
+    [Theory]
+    [InlineData("<r>abc\r", "line 1, column 6")]
+    [InlineData("<r>a\r\n\r", "line 2, column 0")]
+    public void A_body_that_ends_in_a_CR_in_an_elements_content_is_no_element_found_at_the_CR(string xml, string place)
+    {
+        Error(xml).Should().Be($"no element found: {place}");
+    }
+
+    [Theory]
+    [InlineData("<root><text>Probe YX3: a closing tag without its end.</text></root", "line 1, column 60")]
+    [InlineData("<", "line 1, column 0")]
+    [InlineData("<r", "line 1, column 0")]
+    [InlineData("<ro", "line 1, column 0")]
+    [InlineData("<r/", "line 1, column 0")]
+    [InlineData("<!", "line 1, column 0")]
+    [InlineData("<!DOC", "line 1, column 0")]
+    [InlineData("<!-- c", "line 1, column 0")]
+    [InlineData("<?pi x", "line 1, column 0")]
+    [InlineData("<?xml version=\"1.0\"", "line 1, column 0")]
+    [InlineData("<!DOCTYPE r><r", "line 1, column 12")]
+    [InlineData("<r>\n<a", "line 2, column 0")]
+    [InlineData("<r><x:a", "line 1, column 3")]
+    [InlineData("<r><a b", "line 1, column 3")]
+    [InlineData("<r><a b =", "line 1, column 3")]
+    [InlineData("<r><a b= '", "line 1, column 3")]
+    [InlineData("<r><a b=\"1", "line 1, column 3")]
+    [InlineData("<r><a b=\"&amp", "line 1, column 3")]
+    [InlineData("<r><a b='1' c=\"2", "line 1, column 3")]
+    [InlineData("<r><a b=\"1\" c", "line 1, column 3")]
+    [InlineData("<r><a b=\"1\"/", "line 1, column 3")]
+    [InlineData("<r></", "line 1, column 3")]
+    [InlineData("<r></a ", "line 1, column 3")]
+    [InlineData("<r><a></a", "line 1, column 6")]
+    [InlineData("<r><!", "line 1, column 3")]
+    [InlineData("<r><!-", "line 1, column 3")]
+    [InlineData("<r><!-- a --", "line 1, column 3")]
+    [InlineData("<r><![CDA", "line 1, column 3")]
+    [InlineData("<r><?pi", "line 1, column 3")]
+    [InlineData("<r><?pi x?", "line 1, column 3")]
+    [InlineData("<r><?xml ", "line 1, column 3")]
+    [InlineData("<r>&", "line 1, column 3")]
+    [InlineData("<r>&amp", "line 1, column 3")]
+    [InlineData("<r>&#", "line 1, column 3")]
+    [InlineData("<r>&#12", "line 1, column 3")]
+    [InlineData("<r>&#x", "line 1, column 3")]
+    [InlineData("<r>&#x1F", "line 1, column 3")]
+    public void A_body_that_ends_inside_a_token_is_an_unclosed_token_where_the_token_begins(string xml, string place)
+    {
+        Error(xml).Should().Be($"unclosed token: {place}");
+    }
+
+    [Theory]
+    [InlineData("<r><a b=\"1\" =", 12)]
+    [InlineData("<r>a\u0001", 4)]
+    [InlineData("<r><a b=\"<", 9)]
+    [InlineData("<r><a b=\"1\"c", 11)]
+    [InlineData("<r>&a b", 5)]
+    public void A_body_that_ends_after_what_starts_no_token_is_an_invalid_token_where_expat_stops(
+        string xml,
+        int column)
+    {
+        Error(xml).Should().Be($"not well-formed (invalid token): line 1, column {column}");
+    }
+
+    [Theory]
+    [InlineData("<r><![CDATA[abc", "line 1, column 15")]
+    [InlineData("<r><![CDATA[abc]", "line 1, column 15")]
+    [InlineData("<r><![CDATA[abc]]", "line 1, column 15")]
+    [InlineData("<r><![CDATA[a]]]", "line 1, column 14")]
+    [InlineData("<r><![CDATA[abc\r", "line 1, column 15")]
+    [InlineData("<r><![CDATA[a\r\n", "line 2, column 0")]
+    public void A_body_that_ends_in_a_CDATA_section_is_an_unclosed_CDATA_section_where_expat_stops(
+        string xml,
+        string place)
+    {
+        Error(xml).Should().Be($"unclosed CDATA section: {place}");
+    }
+
+    [Theory]
+    [InlineData("<r>", "line 1, column 3")]
+    [InlineData("<r>a]", "line 1, column 5")]
+    [InlineData("<r>a\r", "line 2, column 0")]
+    [InlineData("<r><![CDATA[a", "line 1, column 13")]
+    [InlineData("<r><![CDATA[a]", "line 1, column 14")]
+    [InlineData("<?xml version=\"1.0\"?>", "line 1, column 21")]
+    [InlineData("", "line 1, column 0")]
+    public void A_UTF_8_body_that_ends_inside_a_character_between_tokens_is_a_partial_character_there(
+        string xml,
+        string place)
+    {
+        var result = XmlBody.Convert([.. Encoding.UTF8.GetBytes(xml), 0xC3]);
+
+        result.Should().Be(new MalformedXml($"partial character: {place}"));
+    }
+
+    [Theory]
+    [InlineData("<r><a")]
+    [InlineData("<r><a b=\"")]
+    [InlineData("<r>&a")]
+    public void A_UTF_8_body_that_ends_inside_a_character_in_a_token_is_a_partial_character_where_the_token_begins(
+        string xml)
+    {
+        var result = XmlBody.Convert([.. Encoding.UTF8.GetBytes(xml), 0xC3]);
+
+        result.Should().Be(new MalformedXml("partial character: line 1, column 3"));
+    }
+
+    [Theory]
+    [InlineData("", "unclosed token: line 1, column 1")]
+    [InlineData("<r", "unclosed token: line 1, column 1")]
+    [InlineData("<r>", "unclosed token: line 1, column 4")]
+    [InlineData("<r>a", "unclosed token: line 1, column 5")]
+    [InlineData("<r><a", "unclosed token: line 1, column 4")]
+    [InlineData("<r>a\r\n", "unclosed token: line 2, column 0")]
+    [InlineData("<r>\r", "no element found: line 1, column 4")]
+    [InlineData("<r>a]", "no element found: line 1, column 6")]
+    [InlineData("<r>a]]", "no element found: line 1, column 7")]
+    [InlineData("<r><![CDATA[a", "unclosed CDATA section: line 1, column 14")]
+    [InlineData("<r><![CDATA[a]", "unclosed CDATA section: line 1, column 14")]
+    [InlineData("<r><![CDATA[a]]", "unclosed CDATA section: line 1, column 14")]
+    [InlineData("<r><![CDATA[a\r", "unclosed CDATA section: line 1, column 14")]
+    public void A_UTF_16_body_with_a_byte_left_over_is_refused_where_expat_stops_short_of_the_byte(
+        string xml,
+        string error)
+    {
+        byte[] body = [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(xml), 0x41];
+
+        XmlBody.Convert(body).Should().Be(new MalformedXml(error));
+    }
+
     [Fact]
     public void A_prefix_that_is_not_declared_is_unbound_at_its_elements_start()
     {

@@ -108,13 +108,9 @@ internal static partial class XmlBody
         }
         catch (XmlException exception)
         {
-            // The reader read the root to its end, so what it refused follows the root.
-            if (rootEnd is { } end && AfterRoot(text, end, ending) is var (error, index))
-            {
-                return At(error, text, index, marked);
-            }
-
-            return AtFault(text, exception, input.Ended, marked);
+            return NearTheEnd(text, exception, ending, rootEnd) is var (error, index)
+                ? At(error, text, index, marked)
+                : AtFault(text, exception, input.Ended, marked);
         }
         finally
         {
@@ -287,6 +283,34 @@ internal static partial class XmlBody
         {
             writer.WriteStringValue(element.Text.ToString().Trim());
         }
+    }
+
+    /// <summary>
+    /// Where expat stops in a body the reader refused near its end. Once the reader read the root element to its end,
+    /// what it refused follows the root. Otherwise it is the token or content the body ends inside, when the reader
+    /// read the body to where that begins; the reader names no place for a body without a root element.
+    /// </summary>
+    private static (string Error, int Index)? NearTheEnd(
+        string text,
+        XmlException exception,
+        Ending ending,
+        int? rootEnd)
+    {
+        if (rootEnd is { } end)
+        {
+            return AfterRoot(text, end, ending);
+        }
+
+        if (Unfinished(text, ending) is not var (error, index, from))
+        {
+            return null;
+        }
+
+        var place = exception.LineNumber == 0
+            ? text.Length
+            : Offset(text, exception.LineNumber, exception.LinePosition);
+
+        return place >= from ? (error, index) : null;
     }
 
     /// <summary>
