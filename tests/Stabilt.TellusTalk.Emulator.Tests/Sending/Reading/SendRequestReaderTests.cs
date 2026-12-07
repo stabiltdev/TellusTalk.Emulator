@@ -844,6 +844,19 @@ public sealed class SendRequestReaderTests
     }
 
     [Fact]
+    public void A_whole_number_written_as_a_string_in_sms_validity_time_is_warned_about_with_how_the_emulator_reads_it()
+    {
+        var request = Accepted("""{"to":"sms:+46701740605","text":"Hej","sms_validity_time":" 60 "}""");
+
+        request.ValidityTime.Should().Be(60);
+        request.Warnings.Should().Equal(new Warning(
+            WarningCodes.WrongJsonType,
+            "sms_validity_time",
+            "'sms_validity_time' should be a number; the emulator counts the string \" 60 \" as 60, " +
+            "reading it as Python's int() does."));
+    }
+
+    [Fact]
     public void An_XML_bodys_strings_in_number_and_boolean_fields_are_not_warned_about()
     {
         var request = AcceptedXml(
