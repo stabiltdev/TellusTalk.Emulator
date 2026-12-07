@@ -215,10 +215,20 @@ public sealed class FormBodyTests
         echo.GetString().Should().Be("""{"probe": "WF3"}""");
     }
 
-    [Fact]
-    public void Echo_names_replace_echo_at_the_first_place()
+    [Theory]
+    [InlineData("text=t&echo=plain&to=x&echo_n=1", """{"text":"t","echo":["plain",{"n":"1"}],"to":"x"}""")]
+    [InlineData("text=t&echo_n=1&to=x&echo=plain", """{"text":"t","echo":["plain",{"n":"1"}],"to":"x"}""")]
+    public void Echo_beside_echo_names_is_a_list_of_its_value_and_their_object_at_the_first_place(
+        string body,
+        string expected)
     {
-        Fields("text=t&echo=plain&to=x&echo_n=1").Should().Be("""{"text":"t","echo":{"n":"1"},"to":"x"}""");
+        Fields(body).Should().Be(expected);
+    }
+
+    [Fact]
+    public void Each_value_of_a_repeated_echo_comes_before_the_object_of_the_echo_names()
+    {
+        Fields("echo=a&echo_n=1&echo=b").Should().Be("""{"echo":["a","b",{"n":"1"}]}""");
     }
 
     [Fact]

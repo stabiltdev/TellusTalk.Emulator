@@ -448,6 +448,10 @@ charset=utf-8` and its text alone as the body.
   `400` with `Content-Type: application/json` and the validator's two errors, each with
   `"input":"<Excluded bytes:len=86>"`, the whole body: K8's answer to a body of a type it does not parse. So K8 handed
   its validator the bytes of a form that is not UTF-8.
+- **2026-12-07:** `echo=plain&echo_n=1`, and `echo_n=1&echo=plain` → a report whose `echo` was
+  `["plain", {"n": "1"}]` both times: `echo`'s value, then the object of the `echo_` names, whichever came first.
+  `echo_n=1&echo_n=2&echo_=x` → `{"n": ["1", "2"], "": "x"}`: a repeated `echo_` name a list, and `echo_` alone the
+  member `""`.
 
 ### Answers to XML and form bodies
 
@@ -640,9 +644,8 @@ is settled when someone observes the real thing.
   of any type. It matches the type without regard to case and ignores the `charset` parameter. Werkzeug 2.3.8 and
   3.1.9, whose `401` and `404` texts K8 gives, as Quart does, keep an escape that does not decode as it was written,
   and Quart 0.20 answers a body that is not UTF-8 `413`.
-- How K8 reads a repeated `echo_` name, `echo_` alone, and `echo` beside `echo_` names; the emulator makes a list of a
-  repeated name's values, as of any repeated name, reads `echo_` alone as the member `""`, and lets the object of the
-  `echo_` names replace `echo`, at the place of the first of them.
+- How K8 reads `echo` given more than once beside `echo_` names; the emulator lists each of its values, then the
+  object of the `echo_` names.
 - Whether K8 limits the size of a form body or the number of its fields; the emulator sets no limit of its own, so
   only Kestrel's default cap on a request body, 30,000,000 bytes, applies, as to every body.
 - How K8 writes a value in its validator's errors that is no ASCII string, such as a decimal or a letter such as `å`;

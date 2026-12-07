@@ -115,7 +115,7 @@ internal static class FormBody
         {
             writer.WriteStartObject();
 
-            // Every echo_ name is at the place of the first name that is echo or begins echo_, and replaces echo.
+            // Every echo_ name is at the place of the first name that is echo or begins echo_.
             foreach (var group in pairs.GroupBy(pair => pair.Name, StringComparer.Ordinal))
             {
                 writer.WritePropertyName(group.Key);
@@ -141,7 +141,34 @@ internal static class FormBody
         return json.RootElement.Clone();
     }
 
-    private static void WriteEcho(Utf8JsonWriter writer, IEnumerable<FormPair> pairs)
+    /// <summary>
+    /// K8 made a list of <c>echo</c>'s value and the object of the <c>echo_</c> names, in that order whichever came
+    /// first in the body; an <c>echo</c> given more than once lists each of its values before the object.
+    /// </summary>
+    private static void WriteEcho(Utf8JsonWriter writer, IGrouping<string, FormPair> pairs)
+    {
+        var values = pairs
+            .Where(pair => pair.Member is null)
+            .Select(pair => pair.Value)
+            .ToList();
+        if (values.Count == 0)
+        {
+            WriteEchoObject(writer, pairs);
+
+            return;
+        }
+
+        writer.WriteStartArray();
+        foreach (var value in values)
+        {
+            writer.WriteStringValue(value);
+        }
+
+        WriteEchoObject(writer, pairs);
+        writer.WriteEndArray();
+    }
+
+    private static void WriteEchoObject(Utf8JsonWriter writer, IGrouping<string, FormPair> pairs)
     {
         writer.WriteStartObject();
         foreach (var member in pairs
