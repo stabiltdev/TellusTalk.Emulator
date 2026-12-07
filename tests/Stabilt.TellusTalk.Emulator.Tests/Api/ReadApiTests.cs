@@ -1,6 +1,13 @@
+using System.Collections.Concurrent;
 using System.Net;
+using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Stabilt.TellusTalk.Emulator.Tests.Sending;
 using Stabilt.TellusTalk.Emulator.Tests.Support;
 
@@ -716,27 +723,100 @@ public sealed class ReadApiTests
     }
 
     [Fact]
-    public async Task The_event_stream_announces_a_send()
+    public async Task The_event_socket_announces_each_change()
     {
         await using var emulator = new EmulatorFactory();
+        using var timeout = Timeout();
+        using var socket = await ConnectToEvents(emulator, timeout.Token);
+
+        await Send(emulator, """{"to":"sms:+46701740605","text":"Hej"}""");
+        var added = await Receive(socket, timeout.Token);
+
         using var client = emulator.CreateClient();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        using var deleted = await client.DeleteAsync(new Uri("/api/messages", UriKind.Relative), timeout.Token);
+        var cleared = await Receive(socket, timeout.Token);
 
-#pragma warning disable CA2025 // The reading task is awaited below, before the client and the timeout are disposed.
-        var reading = ReadFirstEvent(client, timeout.Token);
-#pragma warning restore CA2025
+        added.Should().Be((WebSocketMessageType.Text, """{"kind":"added"}"""));
+        cleared.Should().Be((WebSocketMessageType.Text, """{"kind":"cleared"}"""));
+    }
 
-        // The stream subscribes when its request reaches the endpoint, so a send is repeated until one is seen.
-        while (!reading.IsCompleted)
-        {
-            await Send(emulator, """{"to":"sms:+46701740605","text":"Hej"}""");
-            await Task.WhenAny(reading, Task.Delay(TimeSpan.FromMilliseconds(100), timeout.Token));
-        }
+    [Fact]
+    public async Task The_event_socket_answers_a_clients_close()
+    {
+        await using var emulator = new EmulatorFactory();
+        using var timeout = Timeout();
+        using var socket = await ConnectToEvents(emulator, timeout.Token);
 
-        var (eventType, data) = await reading;
-        eventType.Should().Be("change");
-        data.Should().Be("""{"kind":"added"}""");
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, statusDescription: null, timeout.Token);
+
+        socket.State.Should().Be(WebSocketState.Closed);
+    }
+
+    [Fact]
+    public async Task The_event_socket_closes_when_the_emulator_stops()
+    {
+        await using var emulator = new EmulatorFactory();
+        using var timeout = Timeout();
+        using var socket = await ConnectToEvents(emulator, timeout.Token);
+
+        emulator.Services
+            .GetRequiredService<IHostApplicationLifetime>()
+            .StopApplication();
+        var (type, _) = await Receive(socket, timeout.Token);
+
+        type.Should().Be(WebSocketMessageType.Close);
+        socket.CloseStatus.Should().Be(WebSocketCloseStatus.EndpointUnavailable);
+    }
+
+    [Fact]
+    public async Task A_client_that_never_answers_does_not_hold_the_emulators_shutdown()
+    {
+        using var log = new RequestLog("/api/events");
+        await using var emulator = new EmulatorFactory();
+        await using var logged = WithLog(emulator, log);
+        using var timeout = Timeout();
+        using var socket = await ConnectToEvents(logged, timeout.Token);
+
+        logged.Services
+            .GetRequiredService<IHostApplicationLifetime>()
+            .StopApplication();
+
+        await log.Finished.WaitAsync(timeout.Token);
+    }
+
+    [Fact]
+    public async Task A_client_that_is_gone_ends_its_event_socket_without_an_error()
+    {
+        using var log = new RequestLog("/api/events");
+        await using var emulator = new EmulatorFactory();
+        await using var logged = WithLog(emulator, log);
+        using var timeout = Timeout();
+        using var socket = await ConnectToEvents(logged, timeout.Token);
+
+        socket.Dispose();
+        logged.Services
+            .GetRequiredService<IHostApplicationLifetime>()
+            .StopApplication();
+        await log.Finished.WaitAsync(timeout.Token);
+
+        log.Errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_get_of_the_events_without_a_websocket_is_answered_400()
+    {
+        await using var emulator = new EmulatorFactory();
+        using var timeout = Timeout();
+        using var client = emulator.CreateClient();
+
+        using var response = await client.GetAsync(
+            new Uri("/api/events", UriKind.Relative),
+            HttpCompletionOption.ResponseHeadersRead,
+            timeout.Token);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var body = await response.Content.ReadAsStringAsync(timeout.Token);
+        body.Should().Be("""{"message":"Connect to this endpoint with a WebSocket."}""");
     }
 
     [Fact]
@@ -838,29 +918,74 @@ public sealed class ReadApiTests
         return await client.PostAsync(new Uri("/api/replies", UriKind.Relative), content, TestContext.Current.CancellationToken);
     }
 
-    private static async Task<(string EventType, string Data)> ReadFirstEvent(HttpClient client, CancellationToken cancellationToken)
+    /// <summary>The errors the emulator logs, and when it has finished a request to one path.</summary>
+    private sealed class RequestLog(string path) : ILoggerProvider, ILogger
     {
-        using var response = await client.GetAsync(
-            new Uri("/api/events", UriKind.Relative),
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var reader = new StreamReader(stream);
+        private readonly TaskCompletionSource _finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        string? eventType = null;
-        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        public ConcurrentQueue<string> Errors { get; } = new();
+
+        public Task Finished => _finished.Task;
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
         {
-            if (line.StartsWith("event: ", StringComparison.Ordinal))
+            var message = formatter(state, exception);
+            if (logLevel >= LogLevel.Error)
             {
-                eventType = line["event: ".Length..];
+                Errors.Enqueue($"{message} {exception?.Message}");
             }
-            else if (line.StartsWith("data: ", StringComparison.Ordinal))
+
+            if (message.StartsWith("Request finished", StringComparison.Ordinal) &&
+                message.Contains(path, StringComparison.Ordinal))
             {
-                return (eventType!, line["data: ".Length..]);
+                _finished.TrySetResult();
             }
         }
 
-        throw new InvalidOperationException("The event stream ended without an event.");
+        public void Dispose()
+        {
+        }
+    }
+
+    /// <summary>A socket that never answers fails its test rather than hanging it.</summary>
+    private static CancellationTokenSource Timeout()
+    {
+        var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+
+        return timeout;
+    }
+
+    private static WebApplicationFactory<Program> WithLog(EmulatorFactory emulator, RequestLog log) =>
+        emulator.WithWebHostBuilder(builder => builder.ConfigureLogging(logging => logging.AddProvider(log)));
+
+    private static Task<WebSocket> ConnectToEvents(
+        WebApplicationFactory<Program> emulator,
+        CancellationToken cancellationToken) =>
+        emulator.Server
+            .CreateWebSocketClient()
+            .ConnectAsync(new Uri("ws://localhost/api/events"), cancellationToken);
+
+    private static async Task<(WebSocketMessageType Type, string Text)> Receive(
+        WebSocket socket,
+        CancellationToken cancellationToken)
+    {
+        var buffer = new byte[256];
+        var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), cancellationToken);
+
+        return (result.MessageType, Encoding.UTF8.GetString(buffer, 0, result.Count));
     }
 
     /// <summary>Sends a plain message, then a minute later the detailed one, and returns the detailed one as listed.</summary>
