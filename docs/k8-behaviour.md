@@ -402,6 +402,9 @@ for the sender fields.
   `Invalid sms_max_parts not an int: abc`, so K8 expands an entity its doctype declares.
 - **2026-12-07:** `&e;` in `text` without a declaration → `500` with `undefined entity: line 1, column 33`, expat's
   error at the column of the `&`.
+- **2026-12-07:** `<x/>` after the root element → `500` with `junk after document element: line 1, column 63`, at the
+  `<` of `<x/>`. The byte `C3` after the root element, where the body ends inside a character in UTF-8 →
+  `partial character: line 1, column 65`, at the byte.
 - **2026-12-04:** a number K8 blocks beside another recipient, and `report_to` `not an address` →
   `<root><job_id>…</job_id><job_uuid>…</job_uuid><invalid_report_to><address>not an address</address><error>Unknown Address Type</error></invalid_report_to><invalid_recipients><address>sms:+4670174067X</address><error>Number Not Numeric</error></invalid_recipients><job_size>2</job_size></root>`:
   a list of one object as one element holding the object's fields.
@@ -576,10 +579,17 @@ is settled when someone observes the real thing.
 - How K8 answers XML nested deeper than 65 elements, the root counted; the emulator reads it as an empty object, as it
   reads the JSON body such XML becomes, nested deeper than 64 objects, so it is refused for its `to`.
 - Which error K8 gives for an empty XML body, and for XML that is not well-formed other than by an unexpected end, an
-  unbound prefix, a bare `&` or an entity that is not declared, such as content after the root element or a byte that
+  unbound prefix, a bare `&`, an entity that is not declared or what follows the root element, such as a byte that
   does not decode; the emulator answers an empty body `no element found` at its end, as it answers a body that ends
   early, and the others `not well-formed (invalid token)` at the place .NET's reader names, or at line 1, column 0
   where it names none. It counts columns in characters, as K8 did, a surrogate pair as one.
+- How K8 refuses what follows the root element other than an element and part of a character. pyexpat reads
+  whitespace, comments and processing instructions there, and refuses the first other token with
+  `junk after document element` where it begins; a character that starts no token there, such as `&`, `=` or the `/`
+  of `</`, with `not well-formed (invalid token)` where its tokenizer stops; and a token the body ends inside with
+  `unclosed token` where it begins, or `partial character` when the body ends inside a character. A UTF-16 body that
+  ends with a byte left over is an unclosed token, and one that ends with half a surrogate pair a partial character.
+  The emulator answers each so.
 - How K8 reads a doctype beyond a name and an entity it declares, and an entity that is not declared elsewhere than in
   an element's text. pyexpat, as Python's ElementTree runs it, refuses one in an attribute's value with
   `undefined entity` where the element's start tag begins, and the emulator does. pyexpat fetches nothing, and refuses

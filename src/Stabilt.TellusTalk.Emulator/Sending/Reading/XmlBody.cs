@@ -63,9 +63,10 @@ internal static partial class XmlBody
 
     /// <summary>
     /// The reader is given text, so an encoding a declaration names never changes how it reads. The text is the body
-    /// without its byte order mark, if it was <paramref name="marked"/> with one.
+    /// without its byte order mark, if it was <paramref name="marked"/> with one, and the body's
+    /// <paramref name="ending"/> tells how the stand-in for an undecodable byte at its end came about.
     /// </summary>
-    private static XmlConversion Parse(string text, bool marked)
+    private static XmlConversion Parse(string text, bool marked, Ending ending)
     {
         using var input = new BodyReader(text);
 
@@ -75,11 +76,13 @@ internal static partial class XmlBody
         var document = new Element(DocumentScope);
         var open = new Stack<Element>();
         open.Push(document);
+        int? rootEnd = null;
         try
         {
             reader = Reader(input);
             while (reader.Read())
             {
+                rootEnd ??= RootEnd(reader, text, open.Count);
                 switch (reader.NodeType)
                 {
                     case XmlNodeType.Element:
@@ -105,6 +108,12 @@ internal static partial class XmlBody
         }
         catch (XmlException exception)
         {
+            // The reader read the root to its end, so what it refused follows the root.
+            if (rootEnd is { } end && AfterRoot(text, end, ending) is var (error, index))
+            {
+                return At(error, text, index, marked);
+            }
+
             return AtFault(text, exception, input.Ended, marked);
         }
         finally
@@ -115,6 +124,20 @@ internal static partial class XmlBody
         // The reader throws on a document without a root element, so the document holds exactly one.
         return new ConvertedXml(Fields(document.Children[0].Element), text);
     }
+
+    /// <summary>
+    /// Where the root element ends, when the reader is on its end, with the elements open at the given depth, the
+    /// document counted: after an empty root's start tag, or after the root's end tag. The reader names an element's
+    /// name, and moves on to its attributes as the element is opened.
+    /// </summary>
+    private static int? RootEnd(XmlTextReader reader, string text, int depth) => reader.NodeType switch
+    {
+        XmlNodeType.Element when depth == 1 && reader.IsEmptyElement =>
+            StartTagEnd(text, Offset(text, reader.LineNumber, reader.LinePosition - 1)),
+        XmlNodeType.EndElement when depth == 2 =>
+            text.IndexOf('>', Offset(text, reader.LineNumber, reader.LinePosition), StringComparison.Ordinal) + 1,
+        _ => null,
+    };
 
     private static XmlTextReader Reader(TextReader input) =>
         new(input)
@@ -281,9 +304,7 @@ internal static partial class XmlBody
 
         if (UndefinedEntity(text, Offset(text, exception.LineNumber, exception.LinePosition)) is { } reference)
         {
-            var (referenceLine, referenceColumn) = End(text[..reference]);
-
-            return Malformed(UndefinedEntityError, referenceLine, referenceColumn, marked);
+            return At(UndefinedEntityError, text, reference, marked);
         }
 
         var place = ColumnInCharacters(text, exception.LineNumber, exception.LinePosition - 1);
@@ -359,6 +380,14 @@ internal static partial class XmlBody
 
     private static MalformedXml Malformed(string error, int line, int column) =>
         new(string.Create(CultureInfo.InvariantCulture, $"{error}: line {line}, column {column}"));
+
+    /// <summary>The error at an index into the text.</summary>
+    private static MalformedXml At(string error, string text, int index, bool marked)
+    {
+        var (line, column) = End(text[..index]);
+
+        return Malformed(error, line, column, marked);
+    }
 
     /// <summary>
     /// A place in the text of a body that was <paramref name="marked"/> with a byte order mark, which expat counts as a
