@@ -24,7 +24,8 @@ internal static class FormBody
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    public static ConvertedForm Convert(byte[] body)
+    /// <summary>The fields, or null for a body K8 reads no field from, such as one that is not UTF-8.</summary>
+    public static ConvertedForm? Convert(byte[] body)
     {
         string text;
         try
@@ -33,8 +34,7 @@ internal static class FormBody
         }
         catch (DecoderFallbackException)
         {
-            // Werkzeug cannot decode the body, so the form has no fields.
-            return new ConvertedForm(JsonElement.Parse("{}"), string.Empty);
+            return null;
         }
 
         var pairs = text
@@ -42,7 +42,7 @@ internal static class FormBody
             .Select(Pair)
             .ToList();
 
-        return new ConvertedForm(Fields(pairs), text);
+        return pairs.Count == 0 ? null : new ConvertedForm(Fields(pairs), text);
     }
 
     private static FormPair Pair(string pair)

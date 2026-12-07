@@ -149,10 +149,12 @@ public sealed class FormBodyTests
         property.Value.GetString().Should().Be("x");
     }
 
-    [Fact]
-    public void An_empty_body_has_no_fields()
+    [Theory]
+    [InlineData("")]
+    [InlineData("&&")]
+    public void A_body_without_a_pair_has_no_fields(string body)
     {
-        Fields(string.Empty).Should().Be("{}");
+        FormBody.Convert(Encoding.UTF8.GetBytes(body)).Should().BeNull();
     }
 
     [Theory]
@@ -162,10 +164,7 @@ public sealed class FormBodyTests
     {
         byte[] body = [.. Encoding.UTF8.GetBytes(start), 0xE5];
 
-        var converted = Converted(body);
-
-        converted.Fields.GetRawText().Should().Be("{}");
-        converted.Text.Should().BeEmpty();
+        FormBody.Convert(body).Should().BeNull();
     }
 
     [Fact]
@@ -236,7 +235,7 @@ public sealed class FormBodyTests
         Converted(Encoding.UTF8.GetBytes(body)).Text.Should().Be(body);
     }
 
-    private static ConvertedForm Converted(byte[] body) => FormBody.Convert(body);
+    private static ConvertedForm Converted(byte[] body) => FormBody.Convert(body)!;
 
     private static string Fields(string body) => Converted(Encoding.UTF8.GetBytes(body)).Fields.GetRawText();
 

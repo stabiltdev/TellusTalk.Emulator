@@ -187,9 +187,9 @@ The emulator refuses:
 
 - a body TellusTalk does not read as a send, as TellusTalk answers it. JSON that does not parse, an empty body that is
   not XML, and JSON that is false by Python's truth test, such as `null` or `[]`, are read as an empty object, so they
-  are refused for their `to` below. JSON that is neither an object nor a list of objects, and a body of another type
-  than JSON, XML or a form, such as JSON sent as `text/plain`, are refused with `400` and the errors of TellusTalk's
-  validator as `application/json`, such as
+  are refused for their `to` below. JSON that is neither an object nor a list of objects, a body of another type than
+  JSON, XML or a form, such as JSON sent as `text/plain`, and a form without fields, such as one that is not UTF-8,
+  are refused with `400` and the errors of TellusTalk's validator as `application/json`, such as
   `[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":"<Excluded bytes:len=71>"},{"type":"list_type","loc":["list[dict[any,any]]"],"msg":"Input should be a valid list","input":"<Excluded bytes:len=71>"}]`.
   XML that is not well-formed, or in an encoding TellusTalk does not read, is answered `500` with the text of Python's
   expat parser or of Python itself as `text/html`, such as `no element found: line 1, column 84` or
@@ -299,7 +299,8 @@ two `text`.
 
 The form is decoded as TellusTalk was seen to decode one, whatever the type's `charset`: in names and values alike, `+`
 is a space and an escape such as `%C3%A5` a byte; the bytes are read as UTF-8, and a sequence that does not decode is
-U+FFFD, as TellusTalk read `%E5`. A body that is not UTF-8 has no fields, so it is refused as an empty body is. A message's `request` is the form as sent. What TellusTalk was not seen doing with forms, and what
+U+FFFD, as TellusTalk read `%E5`. A form without fields, such as a body that is not UTF-8, is refused as a body of
+another type is: with the validator's errors for its bytes, or, when it is empty, as an empty object. A message's `request` is the form as sent. What TellusTalk was not seen doing with forms, and what
 the emulator does there, is in [k8-behaviour.md](docs/k8-behaviour.md).
 
 ## The answer

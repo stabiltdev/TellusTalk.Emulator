@@ -107,7 +107,7 @@ internal sealed class SendEndpoint : IEndpoint
 
     /// <summary>
     /// The body read as its format says, and its text as a message keeps it: empty for a body of another type, for XML
-    /// that is not well-formed and for a form that is not UTF-8, which are refused.
+    /// that is not well-formed and for a form without fields, which are refused.
     /// </summary>
     private static (ReadResult Read, string RawRequest) Read(BodyFormat format, byte[] body) => format switch
     {
@@ -137,10 +137,11 @@ internal sealed class SendEndpoint : IEndpoint
         var conversion => throw new InvalidOperationException($"The XML conversion '{conversion}' has no reading."),
     };
 
-    private static (ReadResult Read, string RawRequest) ReadForm(byte[] body)
-    {
-        var form = FormBody.Convert(body);
-
-        return (SendRequestReader.ReadConverted(form.Fields), form.Text);
-    }
+    /// <summary>
+    /// K8 handed its validator the bytes of a form that is not UTF-8, which Quart 0.19 reads as having no fields, so a
+    /// form K8 reads no field from is taken to go there whatever the reason.
+    /// </summary>
+    private static (ReadResult Read, string RawRequest) ReadForm(byte[] body) => FormBody.Convert(body) is { } form
+        ? (SendRequestReader.ReadConverted(form.Fields), form.Text)
+        : (SendRequestReader.ReadUnparsed(body.Length), string.Empty);
 }

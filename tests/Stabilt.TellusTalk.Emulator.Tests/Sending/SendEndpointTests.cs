@@ -149,7 +149,7 @@ public sealed class SendEndpointTests
     }
 
     [Fact]
-    public async Task A_form_body_that_is_not_UTF_8_is_refused_as_an_empty_body()
+    public async Task A_form_body_that_is_not_UTF_8_is_refused_as_k8_refuses_its_bytes()
     {
         await using var emulator = new EmulatorFactory();
 
@@ -158,8 +158,22 @@ public sealed class SendEndpointTests
             "application/x-www-form-urlencoded");
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
-        (await Body(response)).Should().Be("key: to is missing or empty");
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/json");
+        (await Body(response)).Should().Be(
+            """[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":"<Excluded bytes:len=30>"},{"type":"list_type","loc":["list[dict[any,any]]"],"msg":"Input should be a valid list","input":"<Excluded bytes:len=30>"}]""" + "\n");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_form_body_of_empty_pairs_is_refused_as_k8_refuses_its_bytes()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send("&&", contentType: "application/x-www-form-urlencoded");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/json");
+        (await Body(response)).Should().Contain("<Excluded bytes:len=2>");
         Store(emulator).List().Should().BeEmpty();
     }
 
