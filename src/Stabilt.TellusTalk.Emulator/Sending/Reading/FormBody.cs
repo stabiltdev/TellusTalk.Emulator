@@ -4,13 +4,16 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Net.Http.Headers;
 
 namespace Stabilt.TellusTalk.Emulator.Sending.Reading;
 
 /// <summary>
 /// A form send body as K8 reads one. K8 turns the names that begin <c>echo_</c> into the members of <c>echo</c>, and the
 /// body is decoded as the Python web framework Quart 0.19 decodes a form, with <c>urllib.parse.parse_qsl</c> over the body
-/// read as UTF-8, and not as ASP.NET's form reader would: that reading gives every answer K8 was seen to give a form.
+/// read as UTF-8, or a multipart one with Werkzeug's decoder, and not as ASP.NET's form reader would: that reading gives
+/// every answer K8 was seen to give a form.
 /// </summary>
 internal static class FormBody
 {
@@ -18,6 +21,11 @@ internal static class FormBody
     private const string Echo = "echo";
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    private static readonly Encoding Ascii = Encoding.GetEncoding(
+        "us-ascii",
+        EncoderFallback.ReplacementFallback,
+        new DecoderReplacementFallback(Rune.ReplacementChar.ToString()));
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -45,16 +53,92 @@ internal static class FormBody
         return pairs.Count == 0 ? null : new ConvertedForm(Fields(pairs), text);
     }
 
+    /// <summary>
+    /// The fields of a multipart form, or null for one K8 reads no field from. A part with a file name is no field, and
+    /// Werkzeug's decoder fails a body without a boundary, one that does not end and one with a part without
+    /// <c>Content-Disposition</c>, so they have none at all.
+    /// </summary>
+    public static async Task<ConvertedForm?> ConvertMultipart(
+        byte[] body,
+        string? contentType,
+        CancellationToken cancellationToken)
+    {
+        if (!MediaTypeHeaderValue.TryParse(contentType, out var mediaType) ||
+            HeaderUtilities.RemoveQuotes(mediaType.Boundary) is not { Length: > 0 } boundary)
+        {
+            return null;
+        }
+
+        using var stream = new MemoryStream(body);
+
+        // Werkzeug sets no limit on a part's headers.
+        var reader = new MultipartReader(boundary.ToString(), stream)
+        {
+            HeadersCountLimit = int.MaxValue,
+            HeadersLengthLimit = int.MaxValue,
+        };
+
+        var pairs = new List<FormPair>();
+        try
+        {
+            while (await reader.ReadNextSectionAsync(cancellationToken) is { } section)
+            {
+                if (!ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition))
+                {
+                    return null;
+                }
+
+                if (!disposition.Name.HasValue || disposition.FileName.HasValue || disposition.FileNameStar.HasValue)
+                {
+                    continue;
+                }
+
+                using var value = new MemoryStream();
+                await section.Body.CopyToAsync(value, cancellationToken);
+                pairs.Add(Field(
+                    HeaderUtilities.UnescapeAsQuotedString(disposition.Name).ToString(),
+                    PartEncoding(section.ContentType).GetString(value.ToArray())));
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException)
+        {
+            return null;
+        }
+
+        return pairs.Count == 0 ? null : new ConvertedForm(Fields(pairs), Encoding.UTF8.GetString(body));
+    }
+
+    /// <summary>
+    /// Werkzeug decodes a part in the charset its type names when that is one of the four it trusts, and as UTF-8
+    /// otherwise, each sequence that does not decode a U+FFFD.
+    /// </summary>
+    private static Encoding PartEncoding(string? contentType)
+    {
+        var charset = MediaTypeHeaderValue.TryParse(contentType, out var type)
+            ? HeaderUtilities.RemoveQuotes(type.Charset).ToString()
+            : string.Empty;
+
+        if (string.Equals(charset, "ascii", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(charset, "us-ascii", StringComparison.OrdinalIgnoreCase))
+        {
+            return Ascii;
+        }
+
+        return string.Equals(charset, "iso-8859-1", StringComparison.OrdinalIgnoreCase) ? Encoding.Latin1 : Encoding.UTF8;
+    }
+
     private static FormPair Pair(string pair)
     {
         var equals = pair.IndexOf('=', StringComparison.Ordinal);
         var name = Decode(equals < 0 ? pair : pair[..equals]);
         var value = equals < 0 ? string.Empty : Decode(pair[(equals + 1)..]);
 
-        return name.StartsWith(EchoPrefix, StringComparison.Ordinal)
-            ? new FormPair(Echo, name[EchoPrefix.Length..], value)
-            : new FormPair(name, null, value);
+        return Field(name, value);
     }
+
+    private static FormPair Field(string name, string value) => name.StartsWith(EchoPrefix, StringComparison.Ordinal)
+        ? new FormPair(Echo, name[EchoPrefix.Length..], value)
+        : new FormPair(name, null, value);
 
     /// <summary>
     /// A plus is a space and a percent sign with two hex digits is a byte; a run of such bytes is read as UTF-8, each

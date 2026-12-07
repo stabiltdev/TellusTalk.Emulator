@@ -452,6 +452,9 @@ charset=utf-8` and its text alone as the body.
   `["plain", {"n": "1"}]` both times: `echo`'s value, then the object of the `echo_` names, whichever came first.
   `echo_n=1&echo_n=2&echo_=x` → `{"n": ["1", "2"], "": "x"}`: a repeated `echo_` name a list, and `echo_` alone the
   member `""`.
+- **2026-12-07:** `to`, `text` and `sms_max_parts` `abc` as `multipart/form-data`, a part each with CRLF line breaks →
+  `400` with `Invalid sms_max_parts not an int: abc`, as for the same fields URL-encoded. So K8 reads a multipart form
+  as a form.
 
 ### Answers to XML and form bodies
 
@@ -644,6 +647,15 @@ is settled when someone observes the real thing.
   of any type. It matches the type without regard to case and ignores the `charset` parameter. Werkzeug 2.3.8 and
   3.1.9, whose `401` and `404` texts K8 gives, as Quart does, keep an escape that does not decode as it was written,
   and Quart 0.20 answers a body that is not UTF-8 `413`.
+- How K8 reads a multipart form beyond the parts seen, and in which format it answers one it takes. Quart 0.19 reads
+  one with Werkzeug's decoder, and the emulator reads one so, as far as .NET's `MultipartReader` goes: each part
+  without a file name a field, named by its `Content-Disposition`'s `name` without escapes decoded, its value decoded
+  in the charset its `Content-Type` names when that is `ascii`, `us-ascii`, `utf-8` or `iso-8859-1`, and as UTF-8
+  otherwise, each sequence that does not decode a U+FFFD; a part with a file name no field; and a body without a
+  boundary, one that does not end, and one with a part without `Content-Disposition` without fields, so their bytes go
+  to the validator. Werkzeug also takes line breaks of a lone LF or CR, which .NET's reader does not, so the emulator
+  reads such a body as having no fields. The emulator answers a multipart send it takes as a form, as it answers a
+  URL-encoded one.
 - How K8 reads `echo` given more than once beside `echo_` names; the emulator lists each of its values, then the
   object of the `echo_` names.
 - Whether K8 limits the size of a form body or the number of its fields; the emulator sets no limit of its own, so

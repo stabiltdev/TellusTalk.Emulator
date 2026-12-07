@@ -149,6 +149,40 @@ public sealed class SendEndpointTests
     }
 
     [Fact]
+    public async Task A_multipart_form_send_is_caught_and_answered_as_a_form()
+    {
+        await using var emulator = new EmulatorFactory();
+        const string body = "--probe\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\nsms:+46701740605\r\n" +
+            "--probe\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nProbe multipart\r\n--probe--\r\n";
+
+        using var response = await emulator.Send(body, contentType: "multipart/form-data; boundary=probe");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.ToString().Should().Be("application/x-www-form-urlencoded");
+        var message = Store(emulator).List().Should().ContainSingle().Subject;
+        message.Text.Should().Be("Probe multipart");
+        message.RawRequest.Should().Be(body);
+        message.RequestContentType.Should().Be("multipart/form-data; boundary=probe");
+    }
+
+    [Fact]
+    public async Task A_multipart_form_is_refused_as_K8_refuses_one()
+    {
+        await using var emulator = new EmulatorFactory();
+
+        using var response = await emulator.Send(
+            "--probeY\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\nsms:+46701740690\r\n" +
+            "--probeY\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nProbe YM1: a multipart form.\r\n" +
+            "--probeY\r\nContent-Disposition: form-data; name=\"sms_max_parts\"\r\n\r\nabc\r\n--probeY--\r\n",
+            contentType: "multipart/form-data; boundary=probeY");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.ToString().Should().Be("text/html; charset=utf-8");
+        (await Body(response)).Should().Be("Invalid sms_max_parts not an int: abc");
+        Store(emulator).List().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_form_body_that_is_not_UTF_8_is_refused_as_k8_refuses_its_bytes()
     {
         await using var emulator = new EmulatorFactory();
