@@ -396,6 +396,12 @@ for the sender fields.
 - **2026-12-04:** XML without `text` → `400` with `key: text is missing or empty`, as for JSON.
 - **2026-12-04:** XML without its closing tag → `500` with `Content-Type: text/html; charset=utf-8` and
   `no element found: line 1, column 84`, the error of Python's expat parser, at the column where the body ended.
+- **2026-12-07:** `<!DOCTYPE root>` before the root, and a doctype declaring an entity that is not used → each read,
+  and refused for its missing `to` with `key: to is missing or empty`, as a body without a doctype is. An entity
+  declared as `abc` and used as `<sms_max_parts>&e;</sms_max_parts>` → `400` with
+  `Invalid sms_max_parts not an int: abc`, so K8 expands an entity its doctype declares.
+- **2026-12-07:** `&e;` in `text` without a declaration → `500` with `undefined entity: line 1, column 33`, expat's
+  error at the column of the `&`.
 - **2026-12-04:** a number K8 blocks beside another recipient, and `report_to` `not an address` →
   `<root><job_id>…</job_id><job_uuid>…</job_uuid><invalid_report_to><address>not an address</address><error>Unknown Address Type</error></invalid_report_to><invalid_recipients><address>sms:+4670174067X</address><error>Number Not Numeric</error></invalid_recipients><job_size>2</job_size></root>`:
   a list of one object as one element holding the object's fields.
@@ -570,11 +576,25 @@ is settled when someone observes the real thing.
 - How K8 answers XML nested deeper than 65 elements, the root counted; the emulator reads it as an empty object, as it
   reads the JSON body such XML becomes, nested deeper than 64 objects, so it is refused for its `to`.
 - Which error K8 gives for an empty XML body, and for XML that is not well-formed other than by an unexpected end, an
-  unbound prefix or a bare `&`, such as a DTD, a reference to an entity that is not defined, content after the root
-  element or a byte that does not decode; the emulator answers an empty body `no element found` at its end, as it
-  answers a body that ends early, and the others `not well-formed (invalid token)` at the place .NET's reader names, or
-  at line 1, column 0 where it names none, such as for a DTD. It counts columns in characters, as K8 did, a surrogate
-  pair as one.
+  unbound prefix, a bare `&` or an entity that is not declared, such as content after the root element or a byte that
+  does not decode; the emulator answers an empty body `no element found` at its end, as it answers a body that ends
+  early, and the others `not well-formed (invalid token)` at the place .NET's reader names, or at line 1, column 0
+  where it names none. It counts columns in characters, as K8 did, a surrogate pair as one.
+- How K8 reads a doctype beyond a name and an entity it declares, and an entity that is not declared elsewhere than in
+  an element's text. pyexpat, as Python's ElementTree runs it, refuses one in an attribute's value with
+  `undefined entity` where the element's start tag begins, and the emulator does. pyexpat fetches nothing, and refuses
+  a reference to an external entity, and to an entity not declared beside an external subset, with
+  `undefined entity &<name>;` at the reference, or in an attribute's value with
+  `reference to external entity in attribute`; the emulator fetches nothing either, reads an external entity as empty
+  and answers the others `undefined entity`. pyexpat expands no parameter entity and ignores the declarations after a
+  reference to one; the emulator expands them. For an entity that refers to itself, one that holds part of an element,
+  a reference to an unparsed entity, an entity whose value refers to one not declared, and a second doctype, pyexpat
+  answers `recursive entity reference`, `asynchronous entity`, `reference to binary entity`, `undefined entity` at the
+  reference in the document, and `syntax error`; the emulator answers the unparsed entity `undefined entity` and the
+  others `not well-formed (invalid token)`, at the place .NET's reader names. pyexpat refuses entities that expand a
+  body more than a hundred times, once past 8 MiB, with
+  `limit on input amplification factor (from DTD and entities) breached` at the reference in the document; the
+  emulator stops expanding at ten million characters, with `not well-formed (invalid token): line 1, column 0`.
 - Which encodings K8 reads in an XML body beyond those seen. K8's answers read as Python's expat run by pyexpat:
   Python 3.10's pyexpat, with expat 2.5.0, gives K8's answer to each body under
   [Encodings of XML bodies](#encodings-of-xml-bodies), and gives the answers below, which the emulator follows. Expat

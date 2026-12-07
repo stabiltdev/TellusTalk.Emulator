@@ -16,6 +16,7 @@ internal static partial class XmlBody
     private const string NoElementFound = "no element found";
     private const string UnboundPrefix = "unbound prefix";
     private const string InvalidToken = "not well-formed (invalid token)";
+    private const string UndefinedEntityError = "undefined entity";
     private const string XmlnsPrefix = "xmlns:";
 
     /// <summary>XML binds the prefix <c>xml</c> in every document, without a declaration.</summary>
@@ -124,10 +125,14 @@ internal static partial class XmlBody
             // folds and refuses.
             Normalization = true,
 
-            // Without a DTD no entity is declared. Expanding, the reader refuses every reference to one, as expat
-            // does; otherwise a reference in an attribute's value goes unnoticed.
+            // Expanding, the reader refuses a reference to an entity no DTD declares, as expat does; otherwise a
+            // reference in an attribute's value goes unnoticed.
             EntityHandling = EntityHandling.ExpandEntities,
-            DtdProcessing = DtdProcessing.Prohibit,
+
+            // Expat reads a doctype's internal subset and fetches nothing. Without a resolver the reader fetches
+            // nothing either, and reads an external entity as empty. It stops expanding entities at ten million
+            // characters.
+            DtdProcessing = DtdProcessing.Parse,
             XmlResolver = null,
             WhitespaceHandling = WhitespaceHandling.All,
         };
@@ -263,8 +268,8 @@ internal static partial class XmlBody
 
     /// <summary>
     /// Expat names the body's end when the document stops short, and the reader names that place too. The reader names
-    /// no place for a missing root or a DTD, and only a missing root is found at the body's end. A DTD sits before the
-    /// root, so it is put at the body's start, a choice no answer of K8's was seen to confirm.
+    /// no place for a missing root, found at the body's end, or for entities expanded past its limit, which is put at
+    /// the body's start, a choice no answer of K8's was seen to confirm.
     /// </summary>
     private static MalformedXml AtFault(string text, XmlException exception, bool ended, bool marked)
     {
@@ -272,6 +277,13 @@ internal static partial class XmlBody
         if (exception.LineNumber == 0)
         {
             return ended ? Malformed(NoElementFound, line, column, marked) : Malformed(InvalidToken, 1, 0, marked);
+        }
+
+        if (UndefinedEntity(text, Offset(text, exception.LineNumber, exception.LinePosition)) is { } reference)
+        {
+            var (referenceLine, referenceColumn) = End(text[..reference]);
+
+            return Malformed(UndefinedEntityError, referenceLine, referenceColumn, marked);
         }
 
         var place = ColumnInCharacters(text, exception.LineNumber, exception.LinePosition - 1);
@@ -300,6 +312,14 @@ internal static partial class XmlBody
         var before = text.AsSpan(start, Math.Min(column, text.Length - start));
 
         return column - before.Length + CountCharacters(before);
+    }
+
+    /// <summary>The index in the text of a place the reader names, on a line and at a 1-based position.</summary>
+    private static int Offset(string text, int line, int position)
+    {
+        var starts = LineStarts(text);
+
+        return Math.Min(starts[Math.Min(line, starts.Count) - 1] + position - 1, text.Length);
     }
 
     private static int CountCharacters(ReadOnlySpan<char> text)

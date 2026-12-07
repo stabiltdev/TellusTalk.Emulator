@@ -618,11 +618,80 @@ public sealed class XmlBodyTests
         Error("<root><text>åäöåäö</text>&</root>").Should().Be("not well-formed (invalid token): line 1, column 26");
     }
 
+    [Fact]
+    public void A_doctype_is_read()
+    {
+        var fields = Fields("<!DOCTYPE root><root><text>Probe YD1: a doctype alone.</text></root>");
+
+        fields.Should().Be("""{"text":"Probe YD1: a doctype alone."}""");
+    }
+
+    [Fact]
+    public void An_entity_declared_in_the_doctype_is_expanded_where_it_is_used()
+    {
+        var fields = Fields(
+            "<!DOCTYPE root [<!ENTITY e \"abc\">]><root><to>sms:+46701740690</to>" +
+            "<text>Probe YD3: an entity in sms_max_parts.</text><sms_max_parts>&e;</sms_max_parts></root>");
+
+        fields.Should().Be(
+            """{"to":"sms:+46701740690","text":"Probe YD3: an entity in sms_max_parts.","sms_max_parts":"abc"}""");
+    }
+
+    [Fact]
+    public void An_entity_holding_elements_and_other_entities_is_expanded()
+    {
+        var fields = Fields(
+            "<!DOCTYPE r [<!ENTITY e \"<t>a&f;b</t>\"><!ENTITY f \"c\"><!-- c --><?pi?>]><r>&e;</r>");
+
+        fields.Should().Be("""{"t":"acb"}""");
+    }
+
+    [Theory]
+    [InlineData(
+        "<root><text>Probe YD4: an entity &e; with no declaration.</text></root>",
+        "undefined entity: line 1, column 33")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"x\">]><r>&f;</r>", "undefined entity: line 1, column 33")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"x\">]>\n<r>\n<t>&f;</t></r>", "undefined entity: line 3, column 3")]
+    [InlineData("<r><t>😀&e;</t></r>", "undefined entity: line 1, column 7")]
+    public void An_entity_that_is_not_declared_is_undefined_at_its_reference(string xml, string error)
+    {
+        Error(xml).Should().Be(error);
+    }
+
+    [Theory]
+    [InlineData("<r a=\"&e;\"><t>x</t></r>", "undefined entity: line 1, column 0")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"x\">]><r a=\"&f;\"><t>x</t></r>", "undefined entity: line 1, column 30")]
+    [InlineData("<r><t b=\">\" a='&e;'>x</t></r>", "undefined entity: line 1, column 3")]
+    public void An_entity_that_is_not_declared_in_an_attribute_is_undefined_at_its_elements_start(
+        string xml,
+        string error)
+    {
+        Error(xml).Should().Be(error);
+    }
+
+    [Fact]
+    public void An_external_entity_is_never_fetched()
+    {
+        var fields = Fields(
+            "<!DOCTYPE root [<!ENTITY x SYSTEM \"file:///c:/windows/win.ini\">]><root><text>&x;</text></root>");
+
+        fields.Should().Be("""{"text":""}""");
+    }
+
+    [Fact]
+    public void Entities_expanding_past_ten_million_characters_are_refused()
+    {
+        var declarations = string.Concat(
+            Enumerable
+                .Range(1, 8)
+                .Select(level => $"<!ENTITY a{level} \"{string.Concat(Enumerable.Repeat($"&a{level - 1};", 10))}\">"));
+        var body = $"<!DOCTYPE r [<!ENTITY a0 \"aaaaaaaaaa\">{declarations}]><r><t>&a8;</t></r>";
+
+        XmlBody.Convert(Encoding.UTF8.GetBytes(body)).Should().BeOfType<MalformedXml>();
+    }
+
     [Theory]
     [InlineData("<root><to>a</root>")]
-    [InlineData("<!DOCTYPE root [<!ENTITY x SYSTEM \"file:///c:/windows/win.ini\">]><root><text>&x;</text></root>")]
-    [InlineData("<root><text>&foo;</text></root>")]
-    [InlineData("<root><text lang=\"&foo;\">Hej</text></root>")]
     public void Other_xml_that_is_not_well_formed_is_an_invalid_token(string xml)
     {
         Error(xml).Should().MatchRegex(@"^not well-formed \(invalid token\): line 1, column \d+$");
