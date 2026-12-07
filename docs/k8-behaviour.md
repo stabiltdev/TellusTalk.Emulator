@@ -441,6 +441,9 @@ charset=utf-8` and its text alone as the body.
 - **2026-12-04:** a number K8 blocks beside another recipient, and `report_to=not+an+address` →
   `invalid_recipients=%7B%22address%22%3A+%22sms%3A%2B4670174067X%22%2C+%22error%22%3A+%22Number+Not+Numeric%22%7D&invalid_report_to=%7B%22address%22%3A+%22not+an+address%22%2C+%22error%22%3A+%22Unknown+Address+Type%22%7D&job_id=…&job_size=2&job_uuid=…`:
   each object of a list as `json.dumps` writes it.
+- **2026-12-07:** `sms_max_parts=%E5` beside `to` and `text` → `400` with `Invalid sms_max_parts not an int: `
+  followed by U+FFFD, the bytes `EF BF BD`. So an escape that does not decode as UTF-8 is read as the replacement
+  character.
 
 ### Answers to XML and form bodies
 
@@ -621,16 +624,15 @@ is settled when someone observes the real thing.
   hands the bytes of another type to the validator, as for any other type.
 - What K8 does with `attachments` as elements; the emulator reads one element holding elements as an object and
   several as a list, and answers them as it answers the same JSON.
-- How K8 decodes a form beyond what was seen, such as an escape that does not decode as UTF-8, a `%` without two hex
-  digits, a body that is not UTF-8, a pair without `=`, an empty pair, a byte order mark, and the type in another case
-  or with a `charset` parameter. K8's `401` and `404` texts are Werkzeug's, and the emulator reads a form as Werkzeug
-  3.1.9 does: split on `&` alone, an empty pair skipped and a pair without `=` given the value `""`; in names and
-  values alike, `+` a space and `%` with two hex digits a byte, a run of such bytes read as UTF-8 and a byte that does
-  not decode written back as its escape in upper case, and any other `%` kept; nothing stripped, so a byte order mark
-  stays in the first name; and a body that is not UTF-8 read as having no fields, so it is refused as an empty body is.
-  The emulator matches the type without regard to case and ignores the `charset` parameter. Werkzeug 2.2.3 reads a
-  byte that does not decode as U+FFFD, and 2.3.8 answers a body that is not UTF-8 `413`. K8's validation errors are
-  pydantic 2's, which rules out 2.2.3; between 2.3.8 and 3.1.9 the emulator follows the newer.
+- How K8 decodes a form beyond what was seen, such as a `%` without two hex digits, a body that is not UTF-8, a pair
+  without `=`, an empty pair, a byte order mark, and the type in another case or with a `charset` parameter. The
+  emulator reads a form as Python's `urllib.parse.parse_qsl` reads the body decoded as UTF-8, which gives K8's answer
+  to every form seen: split on `&` alone, an empty pair skipped and a pair without `=` given the value `""`; in names
+  and values alike, `+` a space and `%` with two hex digits a byte, a run of such bytes read as UTF-8, each sequence
+  that does not decode a U+FFFD, and any other `%` kept; nothing stripped, so a byte order mark stays in the first
+  name; and a body that is not UTF-8 read as having no fields, so it is refused as an empty body is. The emulator
+  matches the type without regard to case and ignores the `charset` parameter. Werkzeug 2.3.8 and 3.1.9, whose `401`
+  and `404` texts K8 gives, keep an escape that does not decode as it was written.
 - How K8 reads a repeated `echo_` name, `echo_` alone, and `echo` beside `echo_` names; the emulator makes a list of a
   repeated name's values, as of any repeated name, reads `echo_` alone as the member `""`, and lets the object of the
   `echo_` names replace `echo`, at the place of the first of them.

@@ -8,9 +8,9 @@ using System.Text.Json;
 namespace Stabilt.TellusTalk.Emulator.Sending.Reading;
 
 /// <summary>
-/// A form send body as K8 reads one. K8 turns the names that begin <c>echo_</c> into the members of <c>echo</c>, and its
-/// own answers are Werkzeug's, so the body is decoded as Werkzeug 3.1.9 decodes a form and not as ASP.NET's form reader
-/// would.
+/// A form send body as K8 reads one. K8 turns the names that begin <c>echo_</c> into the members of <c>echo</c>, and the
+/// body is decoded as the Python web framework Quart 0.19 decodes a form, with <c>urllib.parse.parse_qsl</c> over the body
+/// read as UTF-8, and not as ASP.NET's form reader would: that reading gives every answer K8 was seen to give a form.
 /// </summary>
 internal static class FormBody
 {
@@ -57,8 +57,9 @@ internal static class FormBody
     }
 
     /// <summary>
-    /// A plus is a space and a percent sign with two hex digits is a byte; a run of such bytes is read as UTF-8, and a
-    /// byte that is not valid is written back as its escape in upper case. A percent sign without two hex digits stays.
+    /// A plus is a space and a percent sign with two hex digits is a byte; a run of such bytes is read as UTF-8, each
+    /// sequence that does not decode a U+FFFD, as Python's <c>bytes.decode</c> with <c>errors="replace"</c> reads it. A
+    /// percent sign without two hex digits stays.
     /// </summary>
     private static string Decode(string component)
     {
@@ -97,27 +98,13 @@ internal static class FormBody
             : null;
     }
 
+    /// <summary>
+    /// .NET's UTF-8 decoder replaces the same sequences Python's does, one U+FFFD for each longest part of a sequence
+    /// that could have begun a character, as the Unicode Standard recommends.
+    /// </summary>
     private static void Flush(List<byte> run, StringBuilder result)
     {
-        var bytes = CollectionsMarshal.AsSpan(run);
-        while (!bytes.IsEmpty)
-        {
-            var status = Rune.DecodeFromUtf8(bytes, out var rune, out var consumed);
-            if (status == OperationStatus.Done)
-            {
-                result.Append(rune);
-            }
-            else
-            {
-                foreach (var invalid in bytes[..consumed])
-                {
-                    result.Append(CultureInfo.InvariantCulture, $"%{invalid:X2}");
-                }
-            }
-
-            bytes = bytes[consumed..];
-        }
-
+        result.Append(Encoding.UTF8.GetString(CollectionsMarshal.AsSpan(run)));
         run.Clear();
     }
 

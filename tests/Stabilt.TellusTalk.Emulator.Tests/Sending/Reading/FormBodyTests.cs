@@ -45,18 +45,26 @@ public sealed class FormBodyTests
         Value(body, "text").Should().Be(expected);
     }
 
+    /// <summary>What Python's <c>parse_qsl</c> gives for each, as Quart 0.19 read them.</summary>
+    public static TheoryData<string, string> EscapesThatAreNotUtf8 => new()
+    {
+        { "text=%E5", Replacement },
+        { "text=%e5", Replacement },
+        { "text=%E5%E5", Replacement + Replacement },
+        { "text=%C3", Replacement },
+        { "text=%C3%A5%E5", "å" + Replacement },
+        { "text=%ED%A0%80", Replacement + Replacement + Replacement },
+        { "text=%C0%AF", Replacement + Replacement },
+        { "text=%F0%9F%98", Replacement },
+        { "text=%41%FF%42", "A" + Replacement + "B" },
+        { "text=%C3a%A5", Replacement + "a" + Replacement },
+    };
+
+    private static string Replacement => Rune.ReplacementChar.ToString();
+
     [Theory]
-    [InlineData("text=%E5", "%E5")]
-    [InlineData("text=%e5", "%E5")]
-    [InlineData("text=%C3", "%C3")]
-    [InlineData("text=%C3%A5%E5", "å%E5")]
-    [InlineData("text=%ED%A0%80", "%ED%A0%80")]
-    [InlineData("text=%C0%AF", "%C0%AF")]
-    [InlineData("text=%F0%9F%98", "%F0%9F%98")]
-    [InlineData("text=%41%FF%42", "A%FFB")]
-    public void An_escaped_byte_that_is_not_UTF_8_is_written_back_as_its_escape_in_upper_case(
-        string body,
-        string expected)
+    [MemberData(nameof(EscapesThatAreNotUtf8))]
+    public void Each_escaped_sequence_that_is_not_UTF_8_is_a_replacement_character(string body, string expected)
     {
         Value(body, "text").Should().Be(expected);
     }

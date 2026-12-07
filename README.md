@@ -297,10 +297,9 @@ fields are, so a count such as `sms_max_parts=2`, and `true` or `false` in a fla
 `wrong-json-type` warning. It is refused as that JSON is, such as with `key: text is of type list expected (str)` for
 two `text`.
 
-The form is decoded as Werkzeug, which TellusTalk's own answers point to, decodes one, whatever the type's `charset`:
-in names and values alike, `+` is a space and an escape such as `%C3%A5` a byte; the bytes are read as UTF-8, and a
-byte that does not decode is kept as its escape, in upper case. A body that is not UTF-8 has no fields, so it is refused
-as an empty body is. A message's `request` is the form as sent. What TellusTalk was not seen doing with forms, and what
+The form is decoded as TellusTalk was seen to decode one, whatever the type's `charset`: in names and values alike, `+`
+is a space and an escape such as `%C3%A5` a byte; the bytes are read as UTF-8, and a sequence that does not decode is
+U+FFFD, as TellusTalk read `%E5`. A body that is not UTF-8 has no fields, so it is refused as an empty body is. A message's `request` is the form as sent. What TellusTalk was not seen doing with forms, and what
 the emulator does there, is in [k8-behaviour.md](docs/k8-behaviour.md).
 
 ## The answer
