@@ -187,6 +187,7 @@ internal static class SendRequestReader
             OriginatorNumber = ReadString(body.SmsOriginatorNumber),
             CharacterSet = ReadCharacterSet(body),
             MaxParts = ReadCount(body.SmsMaxParts),
+            ValidityTime = ReadCount(body.SmsValidityTime),
             Udh = ReadString(body.SmsUdh),
             SingleThread = body.SmsSingleThread.ValueKind == JsonValueKind.True ||
                 IsString(body.SmsSingleThread, "true"),
@@ -434,10 +435,9 @@ internal static class SendRequestReader
     {
         var flashString = string.Equals(name, "sms_flash", StringComparison.Ordinal) &&
             (IsString(value, "true") || IsString(value, "false"));
-        var count = string.Equals(name, "sms_max_parts", StringComparison.Ordinal) &&
-            value.ValueKind == JsonValueKind.String
-                ? ReadCount(value)
-                : null;
+        var count = expected == JsonShape.Number && value.ValueKind == JsonValueKind.String
+            ? ReadCount(value)
+            : null;
         var reading = flashString
             ? $"TellusTalk reads the string \"{value.GetString()}\" as {value.GetString()}."
             : count is not null
