@@ -97,18 +97,18 @@ internal static partial class XmlBody
     {
         var (detected, start) = Detect(body);
         var text = Decode(body, start, detected);
+        var marked = start > 0;
         if (Declaration().Match(text) is not { Success: true } declaration)
         {
-            return Parse(text);
+            return Parse(text, marked, EndingOf(body, start, detected));
         }
 
         var name = declaration.Groups["name"];
-        var marked = start > 0;
         if (ExpatsEncodings.TryGetValue(name.Value, out var own))
         {
             return Agreeing(name.Value, own, detected) is { } encoding
-                ? Parse(Decode(body, start, encoding))
-                : AtName(IncorrectEncoding, text, name.Index, marked);
+                ? Parse(Decode(body, start, encoding), marked, EndingOf(body, start, encoding))
+                : At(IncorrectEncoding, text, name.Index, marked);
         }
 
         var python = PythonsForm(name.Value);
@@ -121,18 +121,10 @@ internal static partial class XmlBody
         {
             null => new MalformedXml($"{UnknownEncoding}: {name.Value}"),
             { Length: not 256 } => new MalformedXml(MultiByteEncodings),
-            { } table when MovesExpatsSyntax(table) => AtName(UnknownEncoding, text, name.Index, marked),
+            { } table when MovesExpatsSyntax(table) => At(UnknownEncoding, text, name.Index, marked),
             _ when detected is UnicodeEncoding => Utf16InATable(body, start, text),
-            { } table => Parse(Decode(body, start, table)),
+            { } table => Parse(Decode(body, start, table), marked, Ending.Whole),
         };
-    }
-
-    /// <summary>Expat names where the name begins, a byte order mark on its line counted as a column.</summary>
-    private static MalformedXml AtName(string error, string text, int name, bool marked)
-    {
-        var (line, column) = End(text[..name]);
-
-        return Malformed(error, line, marked && line == 1 ? column + 1 : column);
     }
 
     /// <summary>

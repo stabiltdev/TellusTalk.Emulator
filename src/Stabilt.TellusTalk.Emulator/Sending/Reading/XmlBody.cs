@@ -16,6 +16,7 @@ internal static partial class XmlBody
     private const string NoElementFound = "no element found";
     private const string UnboundPrefix = "unbound prefix";
     private const string InvalidToken = "not well-formed (invalid token)";
+    private const string UndefinedEntityError = "undefined entity";
     private const string XmlnsPrefix = "xmlns:";
 
     /// <summary>XML binds the prefix <c>xml</c> in every document, without a declaration.</summary>
@@ -60,8 +61,12 @@ internal static partial class XmlBody
         return ReadInItsEncoding(body);
     }
 
-    /// <summary>The reader is given text, so an encoding a declaration names never changes how it reads.</summary>
-    private static XmlConversion Parse(string text)
+    /// <summary>
+    /// The reader is given text, so an encoding a declaration names never changes how it reads. The text is the body
+    /// without its byte order mark, if it was <paramref name="marked"/> with one, and the body's
+    /// <paramref name="ending"/> tells how the stand-in for an undecodable byte at its end came about.
+    /// </summary>
+    private static XmlConversion Parse(string text, bool marked, Ending ending)
     {
         using var input = new BodyReader(text);
 
@@ -71,11 +76,13 @@ internal static partial class XmlBody
         var document = new Element(DocumentScope);
         var open = new Stack<Element>();
         open.Push(document);
+        int? rootEnd = null;
         try
         {
             reader = Reader(input);
             while (reader.Read())
             {
+                rootEnd ??= RootEnd(reader, text, open.Count);
                 switch (reader.NodeType)
                 {
                     case XmlNodeType.Element:
@@ -83,7 +90,7 @@ internal static partial class XmlBody
                         {
                             var column = ColumnInCharacters(text, unbound.Line, unbound.Column);
 
-                            return Malformed(UnboundPrefix, unbound.Line, column);
+                            return Malformed(UnboundPrefix, unbound.Line, column, marked);
                         }
 
                         break;
@@ -101,7 +108,9 @@ internal static partial class XmlBody
         }
         catch (XmlException exception)
         {
-            return AtFault(text, exception, input.Ended);
+            return NearTheEnd(text, exception, ending, rootEnd) is var (error, index)
+                ? At(error, text, index, marked)
+                : AtFault(text, exception, input.Ended, marked);
         }
         finally
         {
@@ -112,6 +121,20 @@ internal static partial class XmlBody
         return new ConvertedXml(Fields(document.Children[0].Element), text);
     }
 
+    /// <summary>
+    /// Where the root element ends, when the reader is on its end, with the elements open at the given depth, the
+    /// document counted: after an empty root's start tag, or after the root's end tag. The reader names an element's
+    /// name, and moves on to its attributes as the element is opened.
+    /// </summary>
+    private static int? RootEnd(XmlTextReader reader, string text, int depth) => reader.NodeType switch
+    {
+        XmlNodeType.Element when depth == 1 && reader.IsEmptyElement =>
+            StartTagEnd(text, Offset(text, reader.LineNumber, reader.LinePosition - 1)),
+        XmlNodeType.EndElement when depth == 2 =>
+            text.IndexOf('>', Offset(text, reader.LineNumber, reader.LinePosition), StringComparison.Ordinal) + 1,
+        _ => null,
+    };
+
     private static XmlTextReader Reader(TextReader input) =>
         new(input)
         {
@@ -121,10 +144,14 @@ internal static partial class XmlBody
             // folds and refuses.
             Normalization = true,
 
-            // Without a DTD no entity is declared. Expanding, the reader refuses every reference to one, as expat
-            // does; otherwise a reference in an attribute's value goes unnoticed.
+            // Expanding, the reader refuses a reference to an entity no DTD declares, as expat does; otherwise a
+            // reference in an attribute's value goes unnoticed.
             EntityHandling = EntityHandling.ExpandEntities,
-            DtdProcessing = DtdProcessing.Prohibit,
+
+            // Expat reads a doctype's internal subset and fetches nothing. Without a resolver the reader fetches
+            // nothing either, and reads an external entity as empty. It stops expanding entities at ten million
+            // characters.
+            DtdProcessing = DtdProcessing.Parse,
             XmlResolver = null,
             WhitespaceHandling = WhitespaceHandling.All,
         };
@@ -259,23 +286,56 @@ internal static partial class XmlBody
     }
 
     /// <summary>
-    /// Expat names the body's end when the document stops short, and the reader names that place too. The reader names
-    /// no place for a missing root or a DTD, and only a missing root is found at the body's end. A DTD sits before the
-    /// root, so it is put at the body's start, a choice no answer of K8's was seen to confirm.
+    /// Where expat stops in a body the reader refused near its end. Once the reader read the root element to its end,
+    /// what it refused follows the root. Otherwise it is the token or content the body ends inside, when the reader
+    /// read the body to where that begins; the reader names no place for a body without a root element.
     /// </summary>
-    private static MalformedXml AtFault(string text, XmlException exception, bool ended)
+    private static (string Error, int Index)? NearTheEnd(
+        string text,
+        XmlException exception,
+        Ending ending,
+        int? rootEnd)
+    {
+        if (rootEnd is { } end)
+        {
+            return AfterRoot(text, end, ending);
+        }
+
+        if (Unfinished(text, ending) is not var (error, index, from))
+        {
+            return null;
+        }
+
+        var place = exception.LineNumber == 0
+            ? text.Length
+            : Offset(text, exception.LineNumber, exception.LinePosition);
+
+        return place >= from ? (error, index) : null;
+    }
+
+    /// <summary>
+    /// Expat names the body's end when the document stops short, and the reader names that place too. The reader names
+    /// no place for a missing root, found at the body's end, or for entities expanded past its limit, which is put at
+    /// the body's start, a choice no answer of K8's was seen to confirm.
+    /// </summary>
+    private static MalformedXml AtFault(string text, XmlException exception, bool ended, bool marked)
     {
         var (line, column) = End(text);
         if (exception.LineNumber == 0)
         {
-            return ended ? Malformed(NoElementFound, line, column) : Malformed(InvalidToken, 1, 0);
+            return ended ? Malformed(NoElementFound, line, column, marked) : Malformed(InvalidToken, 1, 0, marked);
+        }
+
+        if (UndefinedEntity(text, Offset(text, exception.LineNumber, exception.LinePosition)) is { } reference)
+        {
+            return At(UndefinedEntityError, text, reference, marked);
         }
 
         var place = ColumnInCharacters(text, exception.LineNumber, exception.LinePosition - 1);
 
         return exception.LineNumber == line && place == column
-            ? Malformed(NoElementFound, line, column)
-            : Malformed(InvalidToken, exception.LineNumber, place);
+            ? Malformed(NoElementFound, line, column, marked)
+            : Malformed(InvalidToken, exception.LineNumber, place, marked);
     }
 
     /// <summary>The line the text ends on, and the characters on it.</summary>
@@ -297,6 +357,14 @@ internal static partial class XmlBody
         var before = text.AsSpan(start, Math.Min(column, text.Length - start));
 
         return column - before.Length + CountCharacters(before);
+    }
+
+    /// <summary>The index in the text of a place the reader names, on a line and at a 1-based position.</summary>
+    private static int Offset(string text, int line, int position)
+    {
+        var starts = LineStarts(text);
+
+        return Math.Min(starts[Math.Min(line, starts.Count) - 1] + position - 1, text.Length);
     }
 
     private static int CountCharacters(ReadOnlySpan<char> text)
@@ -336,6 +404,21 @@ internal static partial class XmlBody
 
     private static MalformedXml Malformed(string error, int line, int column) =>
         new(string.Create(CultureInfo.InvariantCulture, $"{error}: line {line}, column {column}"));
+
+    /// <summary>The error at an index into the text.</summary>
+    private static MalformedXml At(string error, string text, int index, bool marked)
+    {
+        var (line, column) = End(text[..index]);
+
+        return Malformed(error, line, column, marked);
+    }
+
+    /// <summary>
+    /// A place in the text of a body that was <paramref name="marked"/> with a byte order mark, which expat counts as a
+    /// column of the first line.
+    /// </summary>
+    private static MalformedXml Malformed(string error, int line, int column, bool marked) =>
+        Malformed(error, line, marked && line == 1 ? column + 1 : column);
 
     private sealed class Element(IReadOnlySet<string> prefixes)
     {

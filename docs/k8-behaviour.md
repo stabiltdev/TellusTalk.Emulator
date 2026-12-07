@@ -396,6 +396,20 @@ for the sender fields.
 - **2026-12-04:** XML without `text` → `400` with `key: text is missing or empty`, as for JSON.
 - **2026-12-04:** XML without its closing tag → `500` with `Content-Type: text/html; charset=utf-8` and
   `no element found: line 1, column 84`, the error of Python's expat parser, at the column where the body ended.
+- **2026-12-07:** `<!DOCTYPE root>` before the root, and a doctype declaring an entity that is not used → each read,
+  and refused for its missing `to` with `key: to is missing or empty`, as a body without a doctype is. An entity
+  declared as `abc` and used as `<sms_max_parts>&e;</sms_max_parts>` → `400` with
+  `Invalid sms_max_parts not an int: abc`, so K8 expands an entity its doctype declares.
+- **2026-12-07:** `&e;` in `text` without a declaration → `500` with `undefined entity: line 1, column 33`, expat's
+  error at the column of the `&`.
+- **2026-12-07:** `<x/>` after the root element → `500` with `junk after document element: line 1, column 63`, at the
+  `<` of `<x/>`. The byte `C3` after the root element, where the body ends inside a character in UTF-8 →
+  `partial character: line 1, column 65`, at the byte.
+- **2026-12-07:** a body that ends `</root`, without the end tag's `>` → `500` with
+  `unclosed token: line 1, column 60`, at the `<` of `</root`.
+- **2026-12-07:** an empty body as `application/xml` → `500` with `no element found: line 1, column 0`.
+- **2026-12-07:** the bytes `C3 20`, which are not UTF-8, in `text` of a body without a declaration → `500` with
+  `not well-formed (invalid token): line 1, column 30`, at the byte `C3`.
 - **2026-12-04:** a number K8 blocks beside another recipient, and `report_to` `not an address` →
   `<root><job_id>…</job_id><job_uuid>…</job_uuid><invalid_report_to><address>not an address</address><error>Unknown Address Type</error></invalid_report_to><invalid_recipients><address>sms:+4670174067X</address><error>Number Not Numeric</error></invalid_recipients><job_size>2</job_size></root>`:
   a list of one object as one element holding the object's fields.
@@ -424,6 +438,11 @@ charset=utf-8` and its text alone as the body.
 - **2026-12-04:** UTF-8 without a declaration, `<root><text>åäöåäö</text>&</root>` → `not well-formed (invalid token):
   line 1, column 26`. Counted from 0, the `&` is character 25 and byte 31, and the `<` after it character 26 and byte
   32, so expat counts columns in characters and names the character after a bare `&`.
+- **2026-12-07:** UTF-8 with a byte order mark and without a declaration,
+  `<root><text>Probe YX4: a byte order mark.</text>&</root>` → `not well-formed (invalid token): line 1, column 50`.
+  Counted from 0 after the mark, the `<` after the `&` is character 49, so expat counts the byte order mark as a column.
+- **2026-12-07:** UTF-8 under `encoding="utf8"`, with `åäö` in the text → `not well-formed (invalid token): line 1,
+  column 60`, at the `å`, so `utf8` reads ASCII alone.
 
 ### Form bodies
 
@@ -580,12 +599,43 @@ is settled when someone observes the real thing.
   JSON; the emulator does.
 - How K8 answers XML nested deeper than 65 elements, the root counted; the emulator reads it as an empty object, as it
   reads the JSON body such XML becomes, nested deeper than 64 objects, so it is refused for its `to`.
-- Which error K8 gives for an empty XML body, and for XML that is not well-formed other than by an unexpected end, an
-  unbound prefix or a bare `&`, such as a DTD, a reference to an entity that is not defined, content after the root
-  element or a byte that does not decode; the emulator answers an empty body `no element found` at its end, as it
-  answers a body that ends early, and the others `not well-formed (invalid token)` at the place .NET's reader names, or
-  at line 1, column 0 where it names none, such as for a DTD. It counts columns in characters, as K8 did, a surrogate
-  pair as one.
+- Which error K8 gives for XML that is not well-formed other than by an unexpected end, an unbound prefix, a bare `&`,
+  an entity that is not declared, a byte that does not decode or what follows the root element, such as an end tag
+  that does not match its start tag, which pyexpat answers `mismatched tag`; the emulator answers
+  `not well-formed (invalid token)` at the place .NET's reader names, or at line 1, column 0 where it names none. It
+  counts columns in characters, as K8 did, a surrogate pair as one. That place is not always pyexpat's: `]]>` in an
+  element's text is refused at the first `]`, where pyexpat names the `>`, and a processing instruction whose target
+  is `XML` at the target, where pyexpat names the character after it.
+- How K8 refuses what follows the root element other than an element and part of a character. pyexpat reads
+  whitespace, comments and processing instructions there, and refuses the first other token with
+  `junk after document element` where it begins; a character that starts no token there, such as `&`, `=` or the `/`
+  of `</`, with `not well-formed (invalid token)` where its tokenizer stops; and a token the body ends inside with
+  `unclosed token` where it begins, or `partial character` when the body ends inside a character. A UTF-16 body that
+  ends with a byte left over is an unclosed token, and one that ends with half a surrogate pair a partial character.
+  The emulator answers each so.
+- How K8 refuses a body that ends before its root element does, other than in its content or in an end tag. pyexpat
+  refuses the token the body ends inside with `unclosed token` where the token begins, or with `partial character`
+  when the body ends inside a character of the token; a CDATA section left open with `unclosed CDATA section` at the
+  end, or where it holds back a CR or the brackets that may begin the section's end; and content left open with
+  `no element found` at the end, or at a CR it holds back, or with `partial character` at a character the body ends
+  inside. It refuses a UTF-16 body that ends with a byte left over where it stops short of the byte, which in content
+  is an unclosed token at the byte unless the content ends in a CR or a bracket. The emulator answers each so, but for
+  a body that ends in its doctype, which it answers as .NET's reader refuses it.
+- How K8 reads a doctype beyond a name and an entity it declares, and an entity that is not declared elsewhere than in
+  an element's text. pyexpat, as Python's ElementTree runs it, refuses one in an attribute's value with
+  `undefined entity` where the element's start tag begins, and the emulator does. pyexpat fetches nothing, and refuses
+  a reference to an external entity, and to an entity not declared beside an external subset, with
+  `undefined entity &<name>;` at the reference, or in an attribute's value with
+  `reference to external entity in attribute`; the emulator fetches nothing either, reads an external entity as empty
+  and answers the others `undefined entity`. pyexpat expands no parameter entity and ignores the declarations after a
+  reference to one; the emulator expands them. For an entity that refers to itself, one that holds part of an element,
+  a reference to an unparsed entity, an entity whose value refers to one not declared, and a second doctype, pyexpat
+  answers `recursive entity reference`, `asynchronous entity`, `reference to binary entity`, `undefined entity` at the
+  reference in the document, and `syntax error`; the emulator answers the unparsed entity `undefined entity` and the
+  others `not well-formed (invalid token)`, at the place .NET's reader names. pyexpat refuses entities that expand a
+  body more than a hundred times, once past 8 MiB, with
+  `limit on input amplification factor (from DTD and entities) breached` at the reference in the document; the
+  emulator stops expanding at ten million characters, with `not well-formed (invalid token): line 1, column 0`.
 - Which encodings K8 reads in an XML body beyond those seen. K8's answers read as Python's expat run by pyexpat:
   Python 3.10's pyexpat, with expat 2.5.0, gives K8's answer to each body under
   [Encodings of XML bodies](#encodings-of-xml-bodies), and gives the answers below, which the emulator follows. Expat
@@ -594,7 +644,8 @@ is settled when someone observes the real thing.
   byte order mark that starts with whitespace is read. It reads UTF-8, UTF-16, UTF-16BE, UTF-16LE, ISO-8859-1 and
   US-ASCII itself, by those names without regard to case. pyexpat reads any other name with Python's codec of that
   name, a byte at a time, when the codec decodes the 256 byte values to 256 characters. So `utf8`, which is not
-  expat's name for UTF-8, reads ASCII alone, as Python's UTF-8 codec decodes no byte from `80` up on its own.
+  expat's name for UTF-8, reads ASCII alone, as K8 was seen to, since Python's UTF-8 codec decodes no byte from `80`
+  up on its own.
 - How K8 refuses an encoding other than those seen. pyexpat answers a name without a codec `unknown encoding: <name>`
   and a codec that does not give 256 characters `multi-byte encodings are not supported`, both without a place. One of
   expat's names over bytes of another width, and a UTF-16 name of the other byte order, are
@@ -608,11 +659,9 @@ is settled when someone observes the real thing.
 - How K8 answers UTF-32 other than UTF-32LE; the emulator answers `not well-formed (invalid token)` at the first U+0000
   expat meets, reading the body as UTF-16 by its first two bytes: at column 1 for a body that starts `FE FF 00 00` or
   `00 3C 00 00`, as K8 answered `FF FE 00 00` and `3C 00 00 00`, and at column 0 for one that starts `00 00`.
-- Whether K8 counts a byte order mark as a column elsewhere than before a UTF-32 body's first U+0000, where its column
-  1 shows it counted one. pyexpat counts it at a declaration's name, at the invalid token after a switch to a codec's
-  table and in `no element found` at the end of such a body; the emulator counts it where it finds the place itself,
-  at a declaration's name and in a body it reads as UTF-32 or as UTF-16 under another name, and counts from
-  after the mark at a place .NET's reader names.
+- Whether K8 counts a byte order mark as a column at every place on the first line. It was seen counted before an
+  invalid token and before a UTF-32 body's first U+0000; pyexpat counts it at every place on the first line, and the
+  emulator does.
 - Which names Python finds a codec for. The emulator knows Python's names for its Unicode codecs as Python 3.10 lists
   them: those of UTF-8, such as `utf8` and `utf-8-sig`, read ASCII, and those of UTF-16, UTF-32 and UTF-7, such as
   `utf16` and `utf-7`, are `multi-byte encodings are not supported`. It looks any other name up in .NET as written,
