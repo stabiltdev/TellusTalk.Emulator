@@ -6,6 +6,8 @@ namespace Stabilt.TellusTalk.Emulator.Tests.Sending.Reading;
 
 public sealed class FormBodyTests
 {
+    private const string MultipartType = "multipart/form-data; boundary=probe";
+
     [Fact]
     public void Each_pair_is_a_field_in_order()
     {
@@ -45,18 +47,26 @@ public sealed class FormBodyTests
         Value(body, "text").Should().Be(expected);
     }
 
+    /// <summary>What Python's <c>parse_qsl</c> gives for each, as Quart 0.19 read them.</summary>
+    public static TheoryData<string, string> EscapesThatAreNotUtf8 => new()
+    {
+        { "text=%E5", Replacement },
+        { "text=%e5", Replacement },
+        { "text=%E5%E5", Replacement + Replacement },
+        { "text=%C3", Replacement },
+        { "text=%C3%A5%E5", "å" + Replacement },
+        { "text=%ED%A0%80", Replacement + Replacement + Replacement },
+        { "text=%C0%AF", Replacement + Replacement },
+        { "text=%F0%9F%98", Replacement },
+        { "text=%41%FF%42", "A" + Replacement + "B" },
+        { "text=%C3a%A5", Replacement + "a" + Replacement },
+    };
+
+    private static string Replacement => Rune.ReplacementChar.ToString();
+
     [Theory]
-    [InlineData("text=%E5", "%E5")]
-    [InlineData("text=%e5", "%E5")]
-    [InlineData("text=%C3", "%C3")]
-    [InlineData("text=%C3%A5%E5", "å%E5")]
-    [InlineData("text=%ED%A0%80", "%ED%A0%80")]
-    [InlineData("text=%C0%AF", "%C0%AF")]
-    [InlineData("text=%F0%9F%98", "%F0%9F%98")]
-    [InlineData("text=%41%FF%42", "A%FFB")]
-    public void An_escaped_byte_that_is_not_UTF_8_is_written_back_as_its_escape_in_upper_case(
-        string body,
-        string expected)
+    [MemberData(nameof(EscapesThatAreNotUtf8))]
+    public void Each_escaped_sequence_that_is_not_UTF_8_is_a_replacement_character(string body, string expected)
     {
         Value(body, "text").Should().Be(expected);
     }
@@ -141,10 +151,12 @@ public sealed class FormBodyTests
         property.Value.GetString().Should().Be("x");
     }
 
-    [Fact]
-    public void An_empty_body_has_no_fields()
+    [Theory]
+    [InlineData("")]
+    [InlineData("&&")]
+    public void A_body_without_a_pair_has_no_fields(string body)
     {
-        Fields(string.Empty).Should().Be("{}");
+        FormBody.Convert(Encoding.UTF8.GetBytes(body)).Should().BeNull();
     }
 
     [Theory]
@@ -154,10 +166,7 @@ public sealed class FormBodyTests
     {
         byte[] body = [.. Encoding.UTF8.GetBytes(start), 0xE5];
 
-        var converted = Converted(body);
-
-        converted.Fields.GetRawText().Should().Be("{}");
-        converted.Text.Should().BeEmpty();
+        FormBody.Convert(body).Should().BeNull();
     }
 
     [Fact]
@@ -208,10 +217,20 @@ public sealed class FormBodyTests
         echo.GetString().Should().Be("""{"probe": "WF3"}""");
     }
 
-    [Fact]
-    public void Echo_names_replace_echo_at_the_first_place()
+    [Theory]
+    [InlineData("text=t&echo=plain&to=x&echo_n=1", """{"text":"t","echo":["plain",{"n":"1"}],"to":"x"}""")]
+    [InlineData("text=t&echo_n=1&to=x&echo=plain", """{"text":"t","echo":["plain",{"n":"1"}],"to":"x"}""")]
+    public void Echo_beside_echo_names_is_a_list_of_its_value_and_their_object_at_the_first_place(
+        string body,
+        string expected)
     {
-        Fields("text=t&echo=plain&to=x&echo_n=1").Should().Be("""{"text":"t","echo":{"n":"1"},"to":"x"}""");
+        Fields(body).Should().Be(expected);
+    }
+
+    [Fact]
+    public void Each_value_of_a_repeated_echo_comes_before_the_object_of_the_echo_names()
+    {
+        Fields("echo=a&echo_n=1&echo=b").Should().Be("""{"echo":["a","b",{"n":"1"}]}""");
     }
 
     [Fact]
@@ -228,7 +247,113 @@ public sealed class FormBodyTests
         Converted(Encoding.UTF8.GetBytes(body)).Text.Should().Be(body);
     }
 
-    private static ConvertedForm Converted(byte[] body) => FormBody.Convert(body);
+    [Fact]
+    public async Task Each_part_of_a_multipart_form_is_a_field_in_order()
+    {
+        var fields = await MultipartFields(
+            Part("to", "sms:+46701740605") + Part("text", "Probe YM1: a multipart form.") + Part("sms_max_parts", "abc"));
+
+        fields.Should().Be("""{"to":"sms:+46701740605","text":"Probe YM1: a multipart form.","sms_max_parts":"abc"}""");
+    }
+
+    [Fact]
+    public async Task A_repeated_part_name_is_a_list_at_its_first_place()
+    {
+        (await MultipartFields(Part("to", "a") + Part("text", "t") + Part("to", "b")))
+            .Should().Be("""{"to":["a","b"],"text":"t"}""");
+    }
+
+    [Fact]
+    public async Task A_part_with_a_file_name_is_no_field()
+    {
+        var file = "--probe\r\nContent-Disposition: form-data; name=\"text\"; filename=\"a.txt\"\r\n" +
+            "Content-Type: text/plain\r\n\r\nfile\r\n";
+
+        (await MultipartFields(Part("text", "t") + file)).Should().Be("""{"text":"t"}""");
+    }
+
+    [Fact]
+    public async Task A_parts_name_and_value_are_taken_as_they_are()
+    {
+        (await MultipartFields(Part("te%41t", "åäö %41+\r\nline two")))
+            .Should().Be("""{"te%41t":"åäö %41+\r\nline two"}""");
+    }
+
+    [Fact]
+    public async Task Echo_parts_are_read_as_echo_names_are()
+    {
+        (await MultipartFields(Part("echo_n", "1") + Part("echo", "plain")))
+            .Should().Be("""{"echo":["plain",{"n":"1"}]}""");
+    }
+
+    /// <summary>What Werkzeug's decoder gives for the byte E5 under each part type's charset, as Quart 0.19 read them.</summary>
+    public static TheoryData<string, string> PartCharsets => new()
+    {
+        { "text/plain", Replacement },
+        { "text/plain; charset=us-ascii", Replacement },
+        { "text/plain; charset=ascii", Replacement },
+        { "text/plain; charset=ISO-8859-1", "å" },
+        { "text/plain; charset=\"iso-8859-1\"", "å" },
+        { "text/plain; charset=windows-1252", Replacement },
+    };
+
+    [Theory]
+    [MemberData(nameof(PartCharsets))]
+    public async Task A_part_is_decoded_in_its_charset_when_Werkzeug_trusts_it_and_as_UTF_8_otherwise(
+        string partType,
+        string expected)
+    {
+        var body = Encoding.Latin1.GetBytes(
+            $"--probe\r\nContent-Disposition: form-data; name=\"text\"\r\nContent-Type: {partType}\r\n\r\nå\r\n--probe--\r\n");
+
+        var converted = await FormBody.ConvertMultipart(body, MultipartType, TestContext.Current.CancellationToken);
+
+        converted!.Fields.GetProperty("text").GetString().Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("multipart/form-data", "--probe\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nt\r\n--probe--\r\n")]
+    [InlineData(MultipartType, "--probe\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nt")]
+    [InlineData(MultipartType, "--probe--\r\n")]
+    [InlineData(MultipartType, "--probe\r\nContent-Type: text/plain\r\n\r\nt\r\n--probe--\r\n")]
+    [InlineData(MultipartType, "--probe\r\nContent-Disposition: form-data; name=\"text\"; filename=\"a.txt\"\r\n\r\nt\r\n--probe--\r\n")]
+    public async Task A_multipart_form_without_a_field_has_no_fields(string contentType, string body)
+    {
+        var converted = await FormBody.ConvertMultipart(
+            Encoding.UTF8.GetBytes(body),
+            contentType,
+            TestContext.Current.CancellationToken);
+
+        converted.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task The_text_of_a_multipart_form_is_the_body_as_sent()
+    {
+        var body = Part("text", "Hej å") + "--probe--\r\n";
+
+        var converted = await FormBody.ConvertMultipart(
+            Encoding.UTF8.GetBytes(body),
+            MultipartType,
+            TestContext.Current.CancellationToken);
+
+        converted!.Text.Should().Be(body);
+    }
+
+    private static string Part(string name, string value) =>
+        $"--probe\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n";
+
+    private static async Task<string> MultipartFields(string parts)
+    {
+        var converted = await FormBody.ConvertMultipart(
+            Encoding.UTF8.GetBytes(parts + "--probe--\r\n"),
+            MultipartType,
+            TestContext.Current.CancellationToken);
+
+        return converted!.Fields.GetRawText();
+    }
+
+    private static ConvertedForm Converted(byte[] body) => FormBody.Convert(body)!;
 
     private static string Fields(string body) => Converted(Encoding.UTF8.GetBytes(body)).Fields.GetRawText();
 

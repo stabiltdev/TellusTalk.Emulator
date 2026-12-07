@@ -389,12 +389,12 @@
             </section></text>;
 
     private static bool IsConverted(Message message) =>
-        BodyFormats.Of(message.RequestContentType) is BodyFormat.Xml or BodyFormat.Form;
+        BodyFormats.Of(message.RequestContentType) is BodyFormat.Xml or BodyFormat.Form or BodyFormat.Multipart;
 
     private static string? ConvertedCaption(Message message) => BodyFormats.Of(message.RequestContentType) switch
     {
         BodyFormat.Xml => "The fields as TellusTalk reads them from the XML.",
-        BodyFormat.Form => "The fields as TellusTalk reads them from the form.",
+        BodyFormat.Form or BodyFormat.Multipart => "The fields as TellusTalk reads them from the form.",
         _ => null,
     };
 

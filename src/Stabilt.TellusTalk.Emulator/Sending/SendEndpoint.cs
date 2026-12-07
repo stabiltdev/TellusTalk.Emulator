@@ -43,7 +43,7 @@ internal sealed class SendEndpoint : IEndpoint
         CancellationToken cancellationToken)
     {
         var format = BodyFormats.Of(contentType);
-        var (read, rawRequest) = Read(format, await Bytes(body, cancellationToken));
+        var (read, rawRequest) = await Read(format, contentType, await Bytes(body, cancellationToken), cancellationToken);
 
         IReadOnlyList<SendRequest>? requests = read switch
         {
@@ -90,7 +90,7 @@ internal sealed class SendEndpoint : IEndpoint
             format switch
             {
                 BodyFormat.Xml => AnswerFormat.Xml,
-                BodyFormat.Form => AnswerFormat.Form,
+                BodyFormat.Form or BodyFormat.Multipart => AnswerFormat.Form,
                 _ => AnswerFormat.Json,
             });
 
@@ -107,15 +107,25 @@ internal sealed class SendEndpoint : IEndpoint
 
     /// <summary>
     /// The body read as its format says, and its text as a message keeps it: empty for a body of another type, for XML
-    /// that is not well-formed and for a form that is not UTF-8, which are refused.
+    /// that is not well-formed and for a form without fields, which are refused.
     /// </summary>
-    private static (ReadResult Read, string RawRequest) Read(BodyFormat format, byte[] body) => format switch
+    private static async Task<(ReadResult Read, string RawRequest)> Read(
+        BodyFormat format,
+        string? contentType,
+        byte[] body,
+        CancellationToken cancellationToken)
     {
-        BodyFormat.Json => ReadJson(body),
-        BodyFormat.Xml => ReadXml(body),
-        BodyFormat.Form => ReadForm(body),
-        _ => (SendRequestReader.ReadUnparsed(body.Length), string.Empty),
-    };
+        return format switch
+        {
+            BodyFormat.Json => ReadJson(body),
+            BodyFormat.Xml => ReadXml(body),
+            BodyFormat.Form => ReadForm(FormBody.Convert(body), body.Length),
+            BodyFormat.Multipart => ReadForm(
+                await FormBody.ConvertMultipart(body, contentType, cancellationToken),
+                body.Length),
+            _ => (SendRequestReader.ReadUnparsed(body.Length), string.Empty),
+        };
+    }
 
     /// <summary>
     /// A reader drops a byte order mark, which <see cref="Encoding.GetString(byte[])"/> would keep in the text.
@@ -137,10 +147,11 @@ internal sealed class SendEndpoint : IEndpoint
         var conversion => throw new InvalidOperationException($"The XML conversion '{conversion}' has no reading."),
     };
 
-    private static (ReadResult Read, string RawRequest) ReadForm(byte[] body)
-    {
-        var form = FormBody.Convert(body);
-
-        return (SendRequestReader.ReadConverted(form.Fields), form.Text);
-    }
+    /// <summary>
+    /// K8 handed its validator the bytes of a form that is not UTF-8, which Quart 0.19 reads as having no fields, so a
+    /// form K8 reads no field from is taken to go there whatever the reason.
+    /// </summary>
+    private static (ReadResult Read, string RawRequest) ReadForm(ConvertedForm? form, int length) => form is null
+        ? (SendRequestReader.ReadUnparsed(length), string.Empty)
+        : (SendRequestReader.ReadConverted(form.Fields), form.Text);
 }

@@ -187,9 +187,9 @@ The emulator refuses:
 
 - a body TellusTalk does not read as a send, as TellusTalk answers it. JSON that does not parse, an empty body that is
   not XML, and JSON that is false by Python's truth test, such as `null` or `[]`, are read as an empty object, so they
-  are refused for their `to` below. JSON that is neither an object nor a list of objects, and a body of another type
-  than JSON, XML or a form, such as JSON sent as `text/plain`, are refused with `400` and the errors of TellusTalk's
-  validator as `application/json`, such as
+  are refused for their `to` below. JSON that is neither an object nor a list of objects, a body of another type than
+  JSON, XML or a form, such as JSON sent as `text/plain`, and a form without fields, such as one that is not UTF-8,
+  are refused with `400` and the errors of TellusTalk's validator as `application/json`, such as
   `[{"type":"dict_type","loc":["dict[any,any]"],"msg":"Input should be a valid dictionary","input":"<Excluded bytes:len=71>"},{"type":"list_type","loc":["list[dict[any,any]]"],"msg":"Input should be a valid list","input":"<Excluded bytes:len=71>"}]`.
   XML that is not well-formed, or in an encoding TellusTalk does not read, is answered `500` with the text of Python's
   expat parser or of Python itself as `text/html`, such as `no element found: line 1, column 84` or
@@ -289,19 +289,22 @@ seen doing with XML, and what the emulator does there, is in [k8-behaviour.md](d
 
 ## Form bodies
 
-A form body, sent as `application/x-www-form-urlencoded`, is converted into the fields of a JSON object: each name a
-field, in the order the names first appear; a repeated name a list, as TellusTalk read two `to`; each name that begins
-`echo_` a member of an `echo` object, named by the rest, as TellusTalk read `echo_probe=WF2&echo_n=1` as
-`{"probe": "WF2", "n": "1"}`; and `echo` alone a string, as TellusTalk read it. From there it is read as an XML body's
-fields are, so a count such as `sms_max_parts=2`, and `true` or `false` in a flag such as `sms_flash`, carry no
-`wrong-json-type` warning. It is refused as that JSON is, such as with `key: text is of type list expected (str)` for
-two `text`.
+A form body, sent as `application/x-www-form-urlencoded` or as `multipart/form-data`, which TellusTalk reads as a form
+too, is converted into the fields of a JSON object: each name a field, in the order the names first appear; a repeated
+name a list, as TellusTalk read two `to`; each name that begins `echo_` a member of an `echo` object, named by the
+rest, as TellusTalk read `echo_probe=WF2&echo_n=1` as `{"probe": "WF2", "n": "1"}`; `echo` alone a string, as
+TellusTalk read it; and `echo` beside `echo_` names a list of its value and their object, as TellusTalk read
+`echo=plain&echo_n=1` as `["plain", {"n": "1"}]`. From there it is read as an XML body's fields are, so a count
+such as `sms_max_parts=2`, and `true` or `false` in a flag such as `sms_flash`, carry no `wrong-json-type` warning.
+It is refused as that JSON is, such as with `key: text is of type list expected (str)` for two `text`.
 
-The form is decoded as Werkzeug, which TellusTalk's own answers point to, decodes one, whatever the type's `charset`:
-in names and values alike, `+` is a space and an escape such as `%C3%A5` a byte; the bytes are read as UTF-8, and a
-byte that does not decode is kept as its escape, in upper case. A body that is not UTF-8 has no fields, so it is refused
-as an empty body is. A message's `request` is the form as sent. What TellusTalk was not seen doing with forms, and what
-the emulator does there, is in [k8-behaviour.md](docs/k8-behaviour.md).
+The form is decoded as TellusTalk was seen to decode one, whatever the type's `charset`: in names and values alike, `+`
+is a space and an escape such as `%C3%A5` a byte; the bytes are read as UTF-8, and a sequence that does not decode is
+U+FFFD, as TellusTalk read `%E5`. A multipart form's fields are its parts without a file name, each decoded as UTF-8,
+or as ASCII or ISO-8859-1 when its `Content-Type` names one, and a multipart send is answered as a form. A form without
+fields, such as a body that is not UTF-8, is refused as a body of another type is: with the validator's errors for its
+bytes, or, when it is empty, as an empty object. A message's `request` is the form as sent. What TellusTalk was not
+seen doing with forms, and what the emulator does there, is in [k8-behaviour.md](docs/k8-behaviour.md).
 
 ## The answer
 
