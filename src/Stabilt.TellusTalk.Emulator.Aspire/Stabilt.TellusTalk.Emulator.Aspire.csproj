@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- net8.0, so an AppHost on any supported .NET can take it, and Aspire.Hosting 13.6.5, the oldest without a known
-       vulnerability: every earlier version has GHSA-f7vh-h5g3-7jrh. -->
+  <!-- The oldest .NET still supported, so an AppHost on any supported .NET can take it, and Aspire.Hosting 13.6.5, the
+       oldest without a known vulnerability: every earlier version has GHSA-f7vh-h5g3-7jrh. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <IsPackable>true</IsPackable>
     <Description>Runs TellusTalk Emulator, a local stand-in for TellusTalk's K8 send API, from an Aspire AppHost.</Description>
     <Authors>Stabilt AB</Authors>
