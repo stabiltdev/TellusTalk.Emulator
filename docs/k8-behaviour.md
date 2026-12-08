@@ -600,12 +600,18 @@ is settled when someone observes the real thing.
 - How K8 answers XML nested deeper than 65 elements, the root counted; the emulator reads it as an empty object, as it
   reads the JSON body such XML becomes, nested deeper than 64 objects, so it is refused for its `to`.
 - Which error K8 gives for XML that is not well-formed other than by an unexpected end, an unbound prefix, a bare `&`,
-  an entity that is not declared, a byte that does not decode or what follows the root element, such as an end tag
-  that does not match its start tag, which pyexpat answers `mismatched tag`; the emulator answers
+  an entity that is not declared, a byte that does not decode or what follows the root element. pyexpat refuses an end
+  tag that does not match its start tag with `mismatched tag` at the end tag's name, once it has read the end tag as a
+  token, and two attributes of one name in a start tag with `duplicate attribute`, once it has read the tag as a token:
+  at the second name, before it reads that attribute's value, or, for names whose prefixes are bound to one
+  namespace, at the tag's `<`. The emulator does too. It reads a prefix declared with an empty namespace, which pyexpat
+  refuses with `must not undeclare prefix` at the tag's `<`. For other faults, such as an XML declaration that does
+  not begin the body, which pyexpat answers `XML or text declaration not at start of entity`, the emulator answers
   `not well-formed (invalid token)` at the place .NET's reader names, or at line 1, column 0 where it names none. It
-  counts columns in characters, as K8 did, a surrogate pair as one. That place is not always pyexpat's: `]]>` in an
-  element's text is refused at the first `]`, where pyexpat names the `>`, and a processing instruction whose target
-  is `XML` at the target, where pyexpat names the character after it.
+  counts columns in characters, as K8 did, a surrogate pair as one. pyexpat refuses `]]>` in an element's content at
+  its `>`, and a processing instruction whose target is `xml` in another case, such as `XML`, after the target; the
+  emulator does too. Otherwise that place is not always pyexpat's: an end tag before the root element is refused at its
+  name, where pyexpat names its `/`.
 - How K8 refuses what follows the root element other than an element and part of a character. pyexpat reads
   whitespace, comments and processing instructions there, and refuses the first other token with
   `junk after document element` where it begins; a character that starts no token there, such as `&`, `=` or the `/`
@@ -619,8 +625,15 @@ is settled when someone observes the real thing.
   end, or where it holds back a CR or the brackets that may begin the section's end; and content left open with
   `no element found` at the end, or at a CR it holds back, or with `partial character` at a character the body ends
   inside. It refuses a UTF-16 body that ends with a byte left over where it stops short of the byte, which in content
-  is an unclosed token at the byte unless the content ends in a CR or a bracket. The emulator answers each so, but for
-  a body that ends in its doctype, which it answers as .NET's reader refuses it.
+  is an unclosed token at the byte unless the content ends in a CR or a bracket. In a doctype its tokens are smaller,
+  such as a declaration's opening, a name or a literal: it refuses the one the body ends inside where it begins, and
+  between them finds no element at the end, a CR there counted as a line break, or a partial character at a character
+  the body ends inside, at a name's start when it follows the name. A byte left over there is an unclosed token at the
+  byte, unless the doctype ends in a `]` or `)`, or in a name where its grammar takes any name, which it reads to the
+  end; there it finds no element. The emulator answers each so, but for a doctype that refers to a parameter entity,
+  which it expands, as the next point says. pyexpat refuses a name its grammar does not take there, such as `#PCD` cut
+  short of `#PCDATA` or a keyword a byte left over follows, with `syntax error` where the name begins; the emulator
+  answers that as .NET's reader refuses it.
 - How K8 reads a doctype beyond a name and an entity it declares, and an entity that is not declared elsewhere than in
   an element's text. pyexpat, as Python's ElementTree runs it, refuses one in an attribute's value with
   `undefined entity` where the element's start tag begins, and the emulator does. pyexpat fetches nothing, and refuses

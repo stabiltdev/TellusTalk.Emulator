@@ -467,6 +467,110 @@ public sealed class XmlBodyTests
         XmlBody.Convert(body).Should().Be(new MalformedXml(error));
     }
 
+    [Theory]
+    [InlineData("<!DOCTYPE", "line 1, column 0")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"ab", "line 1, column 24")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e 'å", "line 1, column 24")]
+    [InlineData("<!DOCTYPE r SYSTEM \"x", "line 1, column 19")]
+    [InlineData("<!DOCTYPE r [<!ATTLIST r a CDATA \"x", "line 1, column 33")]
+    [InlineData("<!DOCTYPE r [<!--x", "line 1, column 13")]
+    [InlineData("<!DOCTYPE r [<!-- x --", "line 1, column 13")]
+    [InlineData("<!DOCTYPE r [<?pi x", "line 1, column 13")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"x\"><?XML", "line 1, column 28")]
+    [InlineData("<!DOCTYPE r [<!ENT", "line 1, column 13")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"abc\"><!ELEMENT", "line 1, column 30")]
+    [InlineData("<!DOCTYPE r [<", "line 1, column 13")]
+    [InlineData("<!DOCTYPE r [<!", "line 1, column 13")]
+    [InlineData("<!DOCTYPE r [<!-", "line 1, column 13")]
+    [InlineData("<!DOCTYPE r [%", "line 1, column 13")]
+    [InlineData("<!DOCTYPE r [%pe", "line 1, column 13")]
+    [InlineData("<!DOCTYPE r [<!ENTITY %", "line 1, column 22")]
+    public void A_body_that_ends_inside_a_token_of_its_doctype_is_an_unclosed_token_where_the_token_begins(
+        string xml,
+        string place)
+    {
+        Error(xml).Should().Be($"unclosed token: {place}");
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE r", "line 1, column 11")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"abc\">", "line 1, column 30")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"abc\">\r", "line 2, column 0")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"abc\">]\r", "line 2, column 0")]
+    [InlineData("<!DOCTYPE r [<!ELEMENT r (#PCDATA", "line 1, column 33")]
+    [InlineData("<!DOCTYPE r [<!ELEMENT r (a|b)", "line 1, column 30")]
+    [InlineData("<!DOCTYPE r [<!ELEMENT r (a)?", "line 1, column 29")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"x\"><!-- c -->", "line 1, column 38")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"x\"><!-- c --><?pi?>", "line 1, column 44")]
+    public void A_body_that_ends_between_the_tokens_of_its_doctype_is_no_element_found_at_its_end(
+        string xml,
+        string place)
+    {
+        Error(xml).Should().Be($"no element found: {place}");
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"a", "line 1, column 24")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"abc\">", "line 1, column 30")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"x\">]", "line 1, column 29")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"x\">\r", "line 2, column 0")]
+    [InlineData("<!DOCTYPE r", "line 1, column 10")]
+    [InlineData("<!DOCTYPE r [<!ELEMENT r (#PCDATA", "line 1, column 26")]
+    [InlineData("<!DOCTYPE r [%pe", "line 1, column 13")]
+    public void A_UTF_8_body_that_ends_inside_a_character_in_its_doctype_is_a_partial_character_where_expat_stops(
+        string xml,
+        string place)
+    {
+        var result = XmlBody.Convert([.. Encoding.UTF8.GetBytes(xml), 0xC3]);
+
+        result.Should().Be(new MalformedXml($"partial character: {place}"));
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE", "unclosed token: line 1, column 1")]
+    [InlineData("<!DOCTYPE r ", "unclosed token: line 1, column 13")]
+    [InlineData("<!DOCTYPE r [", "unclosed token: line 1, column 14")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"x", "unclosed token: line 1, column 25")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"x\">\r", "unclosed token: line 2, column 0")]
+    [InlineData("<!DOCTYPE r [<!ELEMENT r (a)*", "unclosed token: line 1, column 30")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e \"abc\">]", "no element found: line 1, column 32")]
+    [InlineData("<!DOCTYPE r [<!ELEMENT r (a)", "no element found: line 1, column 29")]
+    [InlineData("<!DOCTYPE r", "no element found: line 1, column 12")]
+    [InlineData("<!DOCTYPE p:r", "no element found: line 1, column 14")]
+    [InlineData("<!DOCTYPE r [<!ENTITY % pe", "no element found: line 1, column 27")]
+    [InlineData("<!DOCTYPE r [<!NOTATION n", "no element found: line 1, column 26")]
+    [InlineData("<!DOCTYPE r [<!ELEMENT r (a,b", "no element found: line 1, column 30")]
+    [InlineData("<!DOCTYPE r [<!ELEMENT r (#PCDATA|a", "no element found: line 1, column 36")]
+    [InlineData("<!DOCTYPE r [<!ATTLIST r a (x|y", "no element found: line 1, column 32")]
+    [InlineData("<!DOCTYPE r [<!ATTLIST r a", "no element found: line 1, column 27")]
+    [InlineData("<!DOCTYPE r [<!ATTLIST r a CDATA #IMPLIED b", "no element found: line 1, column 44")]
+    [InlineData("<!DOCTYPE r [<!ENTITY e SYSTEM \"u\" NDATA n", "no element found: line 1, column 43")]
+    public void A_UTF_16_body_with_a_byte_left_over_in_its_doctype_is_refused_where_expat_stops_short_of_the_byte(
+        string xml,
+        string error)
+    {
+        byte[] body = [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(xml), 0x41];
+
+        XmlBody.Convert(body).Should().Be(new MalformedXml(error));
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE r SYSTEM", 19)]
+    [InlineData("<!DOCTYPE r [<!ELEMENT r EMPTY", 31)]
+    [InlineData("<!DOCTYPE r [<!ATTLIST r a CDATA", 33)]
+    [InlineData("<!DOCTYPE r [<!ATTLIST r a CDATA #IMPLIED", 42)]
+    [InlineData("<!DOCTYPE r [<!ENTITY e SYSTEM \"u\" NDATA", 41)]
+    public void A_keyword_that_a_byte_left_over_from_UTF_16_follows_in_a_doctype_is_refused_as_the_reader_refuses_it(
+        string xml,
+        int column)
+    {
+        byte[] body = [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(xml), 0x41];
+
+        var result = XmlBody.Convert(body);
+
+        result.Should().Be(new MalformedXml($"not well-formed (invalid token): line 1, column {column}"));
+    }
+
     [Fact]
     public void A_prefix_that_is_not_declared_is_unbound_at_its_elements_start()
     {
@@ -580,7 +684,7 @@ public sealed class XmlBodyTests
 
     [Theory]
     [InlineData("<root><text>😀</text><x:to>a</x:to></root>", "unbound prefix: line 1, column 20")]
-    [InlineData("<root><text>😀</text><to>a</root>", "not well-formed (invalid token): line 1, column 27")]
+    [InlineData("<root><text>😀</text><to>a</root>", "mismatched tag: line 1, column 27")]
     public void A_place_the_reader_names_counts_a_surrogate_pair_before_it_as_one_character(string xml, string error)
     {
         Error(xml).Should().Be(error);
@@ -849,6 +953,36 @@ public sealed class XmlBodyTests
         Error("<root><text>åäöåäö</text>&</root>").Should().Be("not well-formed (invalid token): line 1, column 26");
     }
 
+    [Theory]
+    [InlineData("<r>a]]>b</r>", "line 1, column 6")]
+    [InlineData("<r>]]></r>", "line 1, column 5")]
+    [InlineData("<r>a]]]>b</r>", "line 1, column 7")]
+    [InlineData("<r>a\n]]>b</r>", "line 2, column 2")]
+    [InlineData("<r><a/>]]><b/></r>", "line 1, column 9")]
+    [InlineData("<r>å]]></r>", "line 1, column 6")]
+    [InlineData("<r>]]>", "line 1, column 5")]
+    public void The_end_of_a_CDATA_section_in_an_elements_content_is_an_invalid_token_at_its_greater_than_sign(
+        string xml,
+        string place)
+    {
+        Error(xml).Should().Be($"not well-formed (invalid token): {place}");
+    }
+
+    [Theory]
+    [InlineData("<r><?XML x?></r>", "line 1, column 8")]
+    [InlineData("<r><?Xml?></r>", "line 1, column 8")]
+    [InlineData("<r><?xML?></r>", "line 1, column 8")]
+    [InlineData("<r><?XML\nx?></r>", "line 1, column 8")]
+    [InlineData("<r><?XML?", "line 1, column 8")]
+    [InlineData("<?XML x?><r/>", "line 1, column 5")]
+    [InlineData("<!DOCTYPE r [<?XML x?>]><r/>", "line 1, column 18")]
+    public void A_processing_instruction_whose_target_is_xml_in_another_case_is_an_invalid_token_after_the_target(
+        string xml,
+        string place)
+    {
+        Error(xml).Should().Be($"not well-formed (invalid token): {place}");
+    }
+
     [Fact]
     public void A_doctype_is_read()
     {
@@ -922,7 +1056,99 @@ public sealed class XmlBodyTests
     }
 
     [Theory]
-    [InlineData("<root><to>a</root>")]
+    [InlineData("<root><to>a</root>", "line 1, column 13")]
+    [InlineData("<r></a>", "line 1, column 5")]
+    [InlineData("<r><a></b ></r>", "line 1, column 8")]
+    [InlineData("<r><a></ab></r>", "line 1, column 8")]
+    [InlineData("<r><ab></a></r>", "line 1, column 9")]
+    [InlineData("<r><a></A></r>", "line 1, column 8")]
+    [InlineData("<r>\n<a>\n  </b>\n</r>", "line 3, column 4")]
+    [InlineData("<r><a></b\n></r>", "line 1, column 8")]
+    [InlineData("<r>å😀<a></b></r>", "line 1, column 10")]
+    [InlineData("<r><p:a xmlns:p=\"u\"></q:a></r>", "line 1, column 22")]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\"><p:a></q:a></r>", "line 1, column 34")]
+    [InlineData("<r><a></b>", "line 1, column 8")]
+    [InlineData("<r><a></b>&undefined;</r>", "line 1, column 8")]
+    public void An_end_tag_that_does_not_match_its_start_tag_is_a_mismatched_tag_at_its_name(string xml, string place)
+    {
+        Error(xml).Should().Be($"mismatched tag: {place}");
+    }
+
+    [Theory]
+    [InlineData("<r><a></b x></r>", 10)]
+    [InlineData("<r><a></b/></r>", 9)]
+    [InlineData("<r><a></b\u0001></r>", 9)]
+    public void An_end_tag_that_does_not_match_is_first_an_invalid_token_where_expat_stops_reading_it(
+        string xml,
+        int column)
+    {
+        Error(xml).Should().Be($"not well-formed (invalid token): line 1, column {column}");
+    }
+
+    [Theory]
+    [InlineData("<r><a x=\"1\" x=\"2\"/></r>", "line 1, column 12")]
+    [InlineData("<r x=\"1\" x=\"2\"/>", "line 1, column 9")]
+    [InlineData("<r><a x=\"1\" y=\"2\" x=\"3\"/></r>", "line 1, column 18")]
+    [InlineData("<r><a x=\"1\" x=\"2\" x=\"3\"/></r>", "line 1, column 12")]
+    [InlineData("<r><a x=\"1\"\n   x=\"2\"/></r>", "line 2, column 3")]
+    [InlineData("<r><a x=\"1\" x=\"2\"></r>", "line 1, column 12")]
+    [InlineData("<r><a xmlns:p=\"u\" xmlns:p=\"v\"/></r>", "line 1, column 18")]
+    [InlineData("<r><a xml:lang=\"a\" xml:lang=\"b\"/></r>", "line 1, column 19")]
+    [InlineData("<r><a p:x=\"1\" p:x=\"2\"/></r>", "line 1, column 14")]
+    [InlineData("<r><a x=\"1\" x=\"&e;\"/></r>", "line 1, column 12")]
+    public void An_attribute_named_as_one_before_it_in_its_tag_is_a_duplicate_attribute_at_its_name(
+        string xml,
+        string place)
+    {
+        Error(xml).Should().Be($"duplicate attribute: {place}");
+    }
+
+    [Theory]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\"><a p:x=\"1\" q:x=\"2\"/></r>", "line 1, column 27")]
+    [InlineData("<r xmlns:p=\"u\"><a xmlns:q=\"u\" p:x=\"1\" q:x=\"2\"/></r>", "line 1, column 15")]
+    [InlineData("<r xmlns:p=\"u\"><a xmlns:q=\"&#117;\" p:x=\"1\" q:x=\"2\"/></r>", "line 1, column 15")]
+    [InlineData("<r xmlns:p=\"u\"><a xmlns:p=\"v\" xmlns:q=\"v\" p:x=\"1\" q:x=\"2\"/></r>", "line 1, column 15")]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\">\n  <a\n    p:x=\"1\"\n    q:x=\"2\"/></r>", "line 2, column 2")]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\" p:x=\"1\" q:x=\"2\"/>", "line 1, column 0")]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\"><a q:x=\"1\" p:x=\"2\" z:y=\"3\"/></r>", "line 1, column 27")]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\"><z:a p:x=\"1\" q:x=\"2\"/></r>", "line 1, column 27")]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\"><a p:x=\"1\" q:x=\"2\">", "line 1, column 27")]
+    public void Two_attributes_of_one_name_in_one_namespace_are_a_duplicate_attribute_at_their_tags_start(
+        string xml,
+        string place)
+    {
+        Error(xml).Should().Be($"duplicate attribute: {place}");
+    }
+
+    [Fact]
+    public void A_prefix_that_is_not_declared_on_an_attribute_before_a_duplicate_is_unbound()
+    {
+        var error = Error("<r xmlns:p=\"u\" xmlns:q=\"u\"><a z:y=\"0\" p:x=\"1\" q:x=\"2\"/></r>");
+
+        error.Should().Be("unbound prefix: line 1, column 27");
+    }
+
+    [Theory]
+    [InlineData("<r xmlns:p=\"u\"><a p:x=\"1\" x=\"2\"/></r>")]
+    [InlineData("<r xmlns=\"u\" xmlns:p=\"u\"><a p:x=\"1\" x=\"2\"/></r>")]
+    public void An_attribute_without_a_prefix_is_in_no_namespace(string xml)
+    {
+        Fields(xml).Should().Be("""{"a":""}""");
+    }
+
+    [Theory]
+    [InlineData("<r><a x=\"1\" x=\"2\" !/></r>", 18)]
+    [InlineData("<r><a x=\"1\" x=\"2\"y=\"3\"/></r>", 17)]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\"><a p:x=\"1\" q:x=\"2\" !/></r>", 46)]
+    public void A_tag_with_a_duplicate_attribute_is_first_an_invalid_token_where_expat_stops_reading_it(
+        string xml,
+        int column)
+    {
+        Error(xml).Should().Be($"not well-formed (invalid token): line 1, column {column}");
+    }
+
+    [Theory]
+    [InlineData("<r><a></a x></r>")]
     public void Other_xml_that_is_not_well_formed_is_an_invalid_token(string xml)
     {
         Error(xml).Should().MatchRegex(@"^not well-formed \(invalid token\): line 1, column \d+$");

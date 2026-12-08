@@ -17,10 +17,13 @@ internal static partial class XmlBody
     private const string UnboundPrefix = "unbound prefix";
     private const string InvalidToken = "not well-formed (invalid token)";
     private const string UndefinedEntityError = "undefined entity";
+    private const string MismatchedTag = "mismatched tag";
+    private const string DuplicateAttribute = "duplicate attribute";
     private const string XmlnsPrefix = "xmlns:";
 
     /// <summary>XML binds the prefix <c>xml</c> in every document, without a declaration.</summary>
-    private static readonly IReadOnlySet<string> DocumentScope = new HashSet<string>(StringComparer.Ordinal) { "xml" };
+    private static readonly IReadOnlyDictionary<string, string> DocumentScope =
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["xml"] = "http://www.w3.org/XML/1998/namespace" };
 
     /// <summary>
     /// The four-byte starts of a UCS-4 body, a byte order mark or a <c>&lt;</c> in each of UCS-4's four byte orders,
@@ -73,7 +76,7 @@ internal static partial class XmlBody
         // The reader reads as it is made, so it is made where a failure to read is caught; and disposing it closes the
         // input, whose end the catch still reads.
         XmlTextReader? reader = null;
-        var document = new Element(DocumentScope);
+        var document = new Element(null, DocumentScope);
         var open = new Stack<Element>();
         open.Push(document);
         int? rootEnd = null;
@@ -86,11 +89,11 @@ internal static partial class XmlBody
                 switch (reader.NodeType)
                 {
                     case XmlNodeType.Element:
-                        if (Open(reader, open) is { } unbound)
+                        if (Open(reader, open) is { } refused)
                         {
-                            var column = ColumnInCharacters(text, unbound.Line, unbound.Column);
+                            var column = ColumnInCharacters(text, refused.Line, refused.Column);
 
-                            return Malformed(UnboundPrefix, unbound.Line, column, marked);
+                            return Malformed(refused.Error, refused.Line, column, marked);
                         }
 
                         break;
@@ -108,7 +111,9 @@ internal static partial class XmlBody
         }
         catch (XmlException exception)
         {
-            return NearTheEnd(text, exception, ending, rootEnd) is var (error, index)
+            var stop = NearTheEnd(text, exception, ending, rootEnd) ?? FaultAt(text, exception, open.Peek().Name);
+
+            return stop is var (error, index)
                 ? At(error, text, index, marked)
                 : AtFault(text, exception, input.Ended, marked);
         }
@@ -157,11 +162,11 @@ internal static partial class XmlBody
         };
 
     /// <summary>
-    /// Adds the element the reader is on to its parent, and opens it unless it is empty, or gives the place of an
-    /// unbound prefix in the reader's UTF-16 code units. Namespaces are off in the reader so that a name keeps its
-    /// prefix, which is checked here as expat checks it.
+    /// Adds the element the reader is on to its parent, and opens it unless it is empty, or gives what expat refuses
+    /// its start tag for and where, in the reader's UTF-16 code units. Namespaces are off in the reader so that a name
+    /// keeps its prefix, which is checked here as expat checks it.
     /// </summary>
-    private static (int Line, int Column)? Open(XmlTextReader reader, Stack<Element> open)
+    private static (string Error, int Line, int Column)? Open(XmlTextReader reader, Stack<Element> open)
     {
         // Expat names the 0-based column of the start tag's '<', for an attribute's prefix too; the reader names the
         // 1-based column of the element's name, and moves on to the attributes.
@@ -170,12 +175,13 @@ internal static partial class XmlBody
         var name = reader.Name;
         var empty = reader.IsEmptyElement;
         var parent = open.Peek();
-        if (Scope(reader, name, parent.Prefixes) is not { } prefixes)
+        var (prefixes, error) = Scope(reader, name, parent.Prefixes);
+        if (error is not null)
         {
-            return (line, column);
+            return (error, line, column);
         }
 
-        var element = new Element(prefixes);
+        var element = new Element(name, prefixes);
         parent.Children.Add((name[(name.LastIndexOf(':', StringComparison.Ordinal) + 1)..], element));
         if (!empty)
         {
@@ -186,36 +192,60 @@ internal static partial class XmlBody
     }
 
     /// <summary>
-    /// The prefixes in scope inside the element, those it declares itself included, or null when its name or an
-    /// attribute's has a prefix outside them.
+    /// The prefixes in scope inside the element, those it declares itself included, each with the namespace it is
+    /// bound to, and what expat refuses the start tag for, if anything: a prefix outside them, or two attributes of one
+    /// local name in one namespace. Expat binds the element's declarations first, then reads its attributes in order,
+    /// and its name last. An attribute without a prefix is in no namespace.
     /// </summary>
-    private static IReadOnlySet<string>? Scope(XmlTextReader reader, string name, IReadOnlySet<string> outer)
+    private static (IReadOnlyDictionary<string, string> Prefixes, string? Error) Scope(
+        XmlTextReader reader,
+        string name,
+        IReadOnlyDictionary<string, string> outer)
     {
-        List<string> names = [name];
-        HashSet<string>? declared = null;
+        List<string> attributes = [];
+        Dictionary<string, string>? declared = null;
         while (reader.MoveToNextAttribute())
         {
             if (reader.Name.StartsWith(XmlnsPrefix, StringComparison.Ordinal))
             {
-                declared ??= new HashSet<string>(outer, StringComparer.Ordinal);
-                declared.Add(reader.Name[XmlnsPrefix.Length..]);
+                declared ??= new Dictionary<string, string>(outer, StringComparer.Ordinal);
+                declared[reader.Name[XmlnsPrefix.Length..]] = reader.Value;
             }
             else
             {
-                names.Add(reader.Name);
+                attributes.Add(reader.Name);
             }
         }
 
         var scope = declared ?? outer;
+        HashSet<(string Namespace, string LocalName)> expanded = [];
+        foreach (var attribute in attributes)
+        {
+            var colon = attribute.IndexOf(':', StringComparison.Ordinal);
+            if (colon < 0)
+            {
+                continue;
+            }
 
-        return names.TrueForAll(item => IsBound(item, scope)) ? scope : null;
+            if (!scope.TryGetValue(attribute[..colon], out var space))
+            {
+                return (scope, UnboundPrefix);
+            }
+
+            if (!expanded.Add((space, attribute[(colon + 1)..])))
+            {
+                return (scope, DuplicateAttribute);
+            }
+        }
+
+        return (scope, IsBound(name, scope) ? null : UnboundPrefix);
     }
 
-    private static bool IsBound(string name, IReadOnlySet<string> scope)
+    private static bool IsBound(string name, IReadOnlyDictionary<string, string> scope)
     {
         var colon = name.IndexOf(':', StringComparison.Ordinal);
 
-        return colon < 0 || scope.Contains(name[..colon]);
+        return colon < 0 || scope.ContainsKey(name[..colon]);
     }
 
     private static JsonElement Fields(Element root)
@@ -311,6 +341,110 @@ internal static partial class XmlBody
             : Offset(text, exception.LineNumber, exception.LinePosition);
 
         return place >= from ? (error, index) : null;
+    }
+
+    /// <summary>
+    /// What expat refuses at a fault the reader names, and where, when that is not an invalid token at the reader's
+    /// place, given the name of the innermost open element, if any. Expat reads <c>]]&gt;</c> in an element's content
+    /// as one invalid token, which it names at the <c>&gt;</c>, and refuses a processing instruction whose target is
+    /// xml in another case after the target. The reader refuses an end tag whose name is not the open element's at the
+    /// name; expat refuses it there as a mismatched tag, once it has read the end tag as a token, and otherwise where
+    /// the token goes wrong. A repeated attribute is a duplicate attribute.
+    /// </summary>
+    private static (string Error, int Index)? FaultAt(string text, XmlException exception, string? element)
+    {
+        if (exception.LineNumber == 0)
+        {
+            return null;
+        }
+
+        var place = Offset(text, exception.LineNumber, exception.LinePosition);
+        if (element is not null && text.AsSpan(place).StartsWith("]]>", StringComparison.Ordinal))
+        {
+            return (InvalidToken, place + 2);
+        }
+
+        if (place >= 2 && text.AsSpan(place - 2).StartsWith("<?", StringComparison.Ordinal))
+        {
+            var end = NameEnd(text, place);
+            var target = text.AsSpan(place, end - place);
+            if (target.Equals("xml", StringComparison.OrdinalIgnoreCase) && target is not "xml")
+            {
+                return (InvalidToken, end);
+            }
+        }
+
+        if (element is not null
+            && place >= 2
+            && text.AsSpan(place - 2).StartsWith("</", StringComparison.Ordinal)
+            && XmlConvert.IsStartNCNameChar(text[place]))
+        {
+            var name = QualifiedNameEnd(text, place + 1);
+            var end = SkipSpace(text, name);
+            if (end < text.Length && text[end] != '>')
+            {
+                return (InvalidToken, end);
+            }
+
+            if (end < text.Length && !text.AsSpan(place, name - place).SequenceEqual(element))
+            {
+                return (MismatchedTag, place);
+            }
+        }
+
+        return RepeatedAttribute(text, place) is { } repeated ? (DuplicateAttribute, repeated) : null;
+    }
+
+    /// <summary>
+    /// The first attribute whose name as written repeats an earlier one's in the start tag the reader refused at the
+    /// place, when the place is that name, or a reference to an entity in the value of it or of a later attribute. The
+    /// reader reads every value in a tag before it compares the names; expat compares each name before it reads its
+    /// value.
+    /// </summary>
+    private static int? RepeatedAttribute(string text, int place)
+    {
+        if (place == text.Length)
+        {
+            return null;
+        }
+
+        if (place >= 1 && text[place - 1] == '&' && XmlConvert.IsStartNCNameChar(text[place]))
+        {
+            return StartTagAround(text, place - 1) is { } tag ? FirstRepeated(text, tag, place) : null;
+        }
+
+        var start = text.LastIndexOf('<', place, StringComparison.Ordinal);
+
+        return start >= 0 && FirstRepeated(text, start, place + 1) == place ? place : null;
+    }
+
+    /// <summary>
+    /// The first attribute of the start tag at the index that repeats the name of one before it, among those that
+    /// begin before the end.
+    /// </summary>
+    private static int? FirstRepeated(string text, int tag, int end)
+    {
+        HashSet<string> names = new(StringComparer.Ordinal);
+        var at = QualifiedNameEnd(text, tag + 1);
+        while (true)
+        {
+            at = SkipSpace(text, at);
+            if (at >= end || at >= text.Length || !XmlConvert.IsStartNCNameChar(text[at]))
+            {
+                return null;
+            }
+
+            if (!names.Add(text[at..QualifiedNameEnd(text, at + 1)]))
+            {
+                return at;
+            }
+
+            at = Attribute(text, at, Ending.Whole);
+            if (at < 0)
+            {
+                return null;
+            }
+        }
     }
 
     /// <summary>
@@ -420,9 +554,14 @@ internal static partial class XmlBody
     private static MalformedXml Malformed(string error, int line, int column, bool marked) =>
         Malformed(error, line, marked && line == 1 ? column + 1 : column);
 
-    private sealed class Element(IReadOnlySet<string> prefixes)
+    /// <summary>
+    /// An element as it is read, by its name with its prefix; the document is an element without a name.
+    /// </summary>
+    private sealed class Element(string? name, IReadOnlyDictionary<string, string> prefixes)
     {
-        public IReadOnlySet<string> Prefixes { get; } = prefixes;
+        public string? Name { get; } = name;
+
+        public IReadOnlyDictionary<string, string> Prefixes { get; } = prefixes;
 
         public List<(string Name, Element Element)> Children { get; } = [];
 

@@ -18,7 +18,7 @@ internal static partial class XmlBody
     /// <summary>
     /// What expat refuses in a body whose root element does not end, and where the token it refuses begins, which the
     /// reader must have read the body to for the answer to be expat's. Null where expat refuses a token before the end,
-    /// or the body ends in its doctype or before anything, where the reader's answer stands.
+    /// or the body ends before anything, where the reader's answer stands.
     /// </summary>
     private static (string Error, int Index, int From)? Unfinished(string text, Ending ending)
     {
@@ -27,7 +27,7 @@ internal static partial class XmlBody
         {
             if (DoctypeEnd(text) is not { } doctypeEnd)
             {
-                return null;
+                return InDoctype(text, index, ending);
             }
 
             index = PrologEnd(text, doctypeEnd);
