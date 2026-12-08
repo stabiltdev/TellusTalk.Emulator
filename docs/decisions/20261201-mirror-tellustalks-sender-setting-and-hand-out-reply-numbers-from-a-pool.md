@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [ADR 20261208-set-the-sender-and-the-reply-numbers-without-aliases](20261208-set-the-sender-and-the-reply-numbers-without-aliases.md)
 date: 2026-12-01
 deciders: [Peter Hedberg]
 supersedes: [ADR 20261114-mirror-tellustalks-sender-setting-and-reply-number](20261114-mirror-tellustalks-sender-setting-and-reply-number.md)

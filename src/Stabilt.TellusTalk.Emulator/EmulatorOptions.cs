@@ -16,21 +16,9 @@ internal sealed class EmulatorOptions
 
     /// <summary>
     /// The numbers TellusTalk hands out for replies, separated by commas and tried in the order written: each user is
-    /// shown one per recipient. When neither it nor an obsolete setting names one, the pool is <c>+46701740698</c>
-    /// alone.
+    /// shown one per recipient. Without it the pool is <c>+46701740698</c> alone.
     /// </summary>
     public string? ReplyNumbers { get; set; }
-
-    /// <summary>
-    /// Obsolete: use <see cref="ReplyNumbers"/>. Honoured as a pool of one when <see cref="ReplyNumbers"/> is not set.
-    /// </summary>
-    public string? ReplyNumber { get; set; }
-
-    /// <summary>
-    /// Obsolete: use <see cref="SmsSender"/> and <see cref="ReplyNumbers"/>. Honoured only when <see cref="SmsSender"/>
-    /// is not set.
-    /// </summary>
-    public string? AccountSender { get; set; }
 
     /// <summary>
     /// The user's Max number of parts in TellusTalk, which cuts a text sent without <c>sms_max_parts</c>; the
