@@ -456,29 +456,58 @@
       });
   }
 
-  // A page left behind can keep its stream open for half a minute or more, and over HTTP/1.1 a browser opens only six
-  // connections to a host, so a few quick page changes leave the next page waiting. The stream closes when the page is
-  // hidden and reopens if the page is shown again from the back/forward cache.
+  // A browser may keep a page with an open WebSocket out of the back/forward cache, so the page closes it when hidden.
   var events = null;
+  var retry = null;
+  var failures = 0;
+  var delays = [0, 2000, 10000, 30000];
 
   function listen() {
-    if (window.EventSource && !events) {
-      events = new EventSource("/api/events");
-      events.addEventListener("change", refresh);
+    if (!window.WebSocket || events) {
+      return;
     }
+
+    var address = new URL("/api/events", location.href);
+    address.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+
+    var socket = new WebSocket(address);
+    var openedAt = null;
+    events = socket;
+    socket.addEventListener("open", function () {
+      openedAt = Date.now();
+      // Whatever changed while there was no connection.
+      refresh();
+    });
+    socket.addEventListener("message", refresh);
+    socket.addEventListener("close", function () {
+      if (events !== socket) {
+        return;
+      }
+
+      // Only a connection that lasted starts the delays over, so one dropped as soon as it opens is not retried in a
+      // tight loop.
+      if (openedAt !== null && Date.now() - openedAt >= 5000) {
+        failures = 0;
+      }
+
+      events = null;
+      retry = setTimeout(listen, delays[Math.min(failures, delays.length - 1)]);
+      failures += 1;
+    });
   }
 
   window.addEventListener("pagehide", function () {
+    clearTimeout(retry);
     if (events) {
-      events.close();
+      var socket = events;
       events = null;
+      socket.close();
     }
   });
 
   window.addEventListener("pageshow", function (event) {
     if (event.persisted) {
       listen();
-      refresh();
     }
   });
 

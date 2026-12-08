@@ -65,6 +65,8 @@ app.UseStaticFiles(new StaticFileOptions
 app.Use(ReadApiBadRequests.Answer);
 app.Use(NotServedAnswers.Answer);
 
+app.UseWebSockets();
+
 app.UseAuthentication();
 app.UseAuthorization();
 

@@ -513,7 +513,7 @@ TellusTalk does with such an address has not been observed.
 | `DELETE /api/messages` | `204`; every message is removed, the held-back ones too |
 | `POST /api/messages/{id}/reports` with `{"status":"delivered"}` or `"failed"` | For an SMS, the attempts, as in a message's `reports`, once the report has been sent; `404` for an unknown message, `400` for a message on another channel or another status |
 | `POST /api/replies` with `{"from":"+46701740605","to":"+46701740698","text":"JA"}` | The reply, as in a message's `replies`, once it has been posted; `404` when no SMS to `from` shows the pool's reply number `to` as its sender, `400` for a `from` or `to` that is not `+` and digits or an empty `text`; see [replies](#replies) |
-| `GET /api/events` | Server-sent events of type `change`, with `{"kind":"added"}`, `removed`, `cleared`, `due`, `reported` or `replied` |
+| `GET /api/events` | A WebSocket that sends a text message for each change: `{"kind":"added"}`, `removed`, `cleared`, `due`, `reported` or `replied`; a `GET` without the upgrade is answered `400` |
 | `PUT /api/send-failures` with `[<failure>, …]` | The failures armed for any send, as `GET` reads them; see [failing sends](#failing-sends) |
 | `PUT /api/send-failures/{number}` with `[<failure>, …]` | The same, for sends to that number only |
 | `GET /api/send-failures` or `GET /api/send-failures/{number}` | `[{"status":503,"remaining":1,"delaySeconds":0}, …]`, what is left in the order it will be spent; `[]` when nothing is armed |
