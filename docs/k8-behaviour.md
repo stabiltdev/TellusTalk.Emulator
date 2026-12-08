@@ -602,8 +602,11 @@ is settled when someone observes the real thing.
 - Which error K8 gives for XML that is not well-formed other than by an unexpected end, an unbound prefix, a bare `&`,
   an entity that is not declared, a byte that does not decode or what follows the root element. pyexpat refuses an end
   tag that does not match its start tag with `mismatched tag` at the end tag's name, once it has read the end tag as a
-  token, and the emulator does. For other faults, such as an XML declaration that does not begin the body, which
-  pyexpat answers `XML or text declaration not at start of entity`, the emulator answers
+  token, and two attributes of one name in a start tag with `duplicate attribute`, once it has read the tag as a token:
+  at the second name, before it reads that attribute's value, or, for names whose prefixes are bound to one
+  namespace, at the tag's `<`. The emulator does too. It reads a prefix declared with an empty namespace, which pyexpat
+  refuses with `must not undeclare prefix` at the tag's `<`. For other faults, such as an XML declaration that does
+  not begin the body, which pyexpat answers `XML or text declaration not at start of entity`, the emulator answers
   `not well-formed (invalid token)` at the place .NET's reader names, or at line 1, column 0 where it names none. It
   counts columns in characters, as K8 did, a surrogate pair as one. pyexpat refuses `]]>` in an element's content at
   its `>`, and a processing instruction whose target is `xml` in another case, such as `XML`, after the target; the

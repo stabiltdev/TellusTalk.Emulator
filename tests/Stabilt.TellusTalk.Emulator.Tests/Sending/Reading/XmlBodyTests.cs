@@ -982,6 +982,68 @@ public sealed class XmlBodyTests
     }
 
     [Theory]
+    [InlineData("<r><a x=\"1\" x=\"2\"/></r>", "line 1, column 12")]
+    [InlineData("<r x=\"1\" x=\"2\"/>", "line 1, column 9")]
+    [InlineData("<r><a x=\"1\" y=\"2\" x=\"3\"/></r>", "line 1, column 18")]
+    [InlineData("<r><a x=\"1\" x=\"2\" x=\"3\"/></r>", "line 1, column 12")]
+    [InlineData("<r><a x=\"1\"\n   x=\"2\"/></r>", "line 2, column 3")]
+    [InlineData("<r><a x=\"1\" x=\"2\"></r>", "line 1, column 12")]
+    [InlineData("<r><a xmlns:p=\"u\" xmlns:p=\"v\"/></r>", "line 1, column 18")]
+    [InlineData("<r><a xml:lang=\"a\" xml:lang=\"b\"/></r>", "line 1, column 19")]
+    [InlineData("<r><a p:x=\"1\" p:x=\"2\"/></r>", "line 1, column 14")]
+    [InlineData("<r><a x=\"1\" x=\"&e;\"/></r>", "line 1, column 12")]
+    public void An_attribute_named_as_one_before_it_in_its_tag_is_a_duplicate_attribute_at_its_name(
+        string xml,
+        string place)
+    {
+        Error(xml).Should().Be($"duplicate attribute: {place}");
+    }
+
+    [Theory]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\"><a p:x=\"1\" q:x=\"2\"/></r>", "line 1, column 27")]
+    [InlineData("<r xmlns:p=\"u\"><a xmlns:q=\"u\" p:x=\"1\" q:x=\"2\"/></r>", "line 1, column 15")]
+    [InlineData("<r xmlns:p=\"u\"><a xmlns:q=\"&#117;\" p:x=\"1\" q:x=\"2\"/></r>", "line 1, column 15")]
+    [InlineData("<r xmlns:p=\"u\"><a xmlns:p=\"v\" xmlns:q=\"v\" p:x=\"1\" q:x=\"2\"/></r>", "line 1, column 15")]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\">\n  <a\n    p:x=\"1\"\n    q:x=\"2\"/></r>", "line 2, column 2")]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\" p:x=\"1\" q:x=\"2\"/>", "line 1, column 0")]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\"><a q:x=\"1\" p:x=\"2\" z:y=\"3\"/></r>", "line 1, column 27")]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\"><z:a p:x=\"1\" q:x=\"2\"/></r>", "line 1, column 27")]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\"><a p:x=\"1\" q:x=\"2\">", "line 1, column 27")]
+    public void Two_attributes_of_one_name_in_one_namespace_are_a_duplicate_attribute_at_their_tags_start(
+        string xml,
+        string place)
+    {
+        Error(xml).Should().Be($"duplicate attribute: {place}");
+    }
+
+    [Fact]
+    public void A_prefix_that_is_not_declared_on_an_attribute_before_a_duplicate_is_unbound()
+    {
+        var error = Error("<r xmlns:p=\"u\" xmlns:q=\"u\"><a z:y=\"0\" p:x=\"1\" q:x=\"2\"/></r>");
+
+        error.Should().Be("unbound prefix: line 1, column 27");
+    }
+
+    [Theory]
+    [InlineData("<r xmlns:p=\"u\"><a p:x=\"1\" x=\"2\"/></r>")]
+    [InlineData("<r xmlns=\"u\" xmlns:p=\"u\"><a p:x=\"1\" x=\"2\"/></r>")]
+    public void An_attribute_without_a_prefix_is_in_no_namespace(string xml)
+    {
+        Fields(xml).Should().Be("""{"a":""}""");
+    }
+
+    [Theory]
+    [InlineData("<r><a x=\"1\" x=\"2\" !/></r>", 18)]
+    [InlineData("<r><a x=\"1\" x=\"2\"y=\"3\"/></r>", 17)]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\"><a p:x=\"1\" q:x=\"2\" !/></r>", 46)]
+    public void A_tag_with_a_duplicate_attribute_is_first_an_invalid_token_where_expat_stops_reading_it(
+        string xml,
+        int column)
+    {
+        Error(xml).Should().Be($"not well-formed (invalid token): line 1, column {column}");
+    }
+
+    [Theory]
     [InlineData("<r><a></a x></r>")]
     public void Other_xml_that_is_not_well_formed_is_an_invalid_token(string xml)
     {
