@@ -580,7 +580,7 @@ public sealed class XmlBodyTests
 
     [Theory]
     [InlineData("<root><text>😀</text><x:to>a</x:to></root>", "unbound prefix: line 1, column 20")]
-    [InlineData("<root><text>😀</text><to>a</root>", "not well-formed (invalid token): line 1, column 27")]
+    [InlineData("<root><text>😀</text><to>a</root>", "mismatched tag: line 1, column 27")]
     public void A_place_the_reader_names_counts_a_surrogate_pair_before_it_as_one_character(string xml, string error)
     {
         Error(xml).Should().Be(error);
@@ -952,7 +952,37 @@ public sealed class XmlBodyTests
     }
 
     [Theory]
-    [InlineData("<root><to>a</root>")]
+    [InlineData("<root><to>a</root>", "line 1, column 13")]
+    [InlineData("<r></a>", "line 1, column 5")]
+    [InlineData("<r><a></b ></r>", "line 1, column 8")]
+    [InlineData("<r><a></ab></r>", "line 1, column 8")]
+    [InlineData("<r><ab></a></r>", "line 1, column 9")]
+    [InlineData("<r><a></A></r>", "line 1, column 8")]
+    [InlineData("<r>\n<a>\n  </b>\n</r>", "line 3, column 4")]
+    [InlineData("<r><a></b\n></r>", "line 1, column 8")]
+    [InlineData("<r>å😀<a></b></r>", "line 1, column 10")]
+    [InlineData("<r><p:a xmlns:p=\"u\"></q:a></r>", "line 1, column 22")]
+    [InlineData("<r xmlns:p=\"u\" xmlns:q=\"u\"><p:a></q:a></r>", "line 1, column 34")]
+    [InlineData("<r><a></b>", "line 1, column 8")]
+    [InlineData("<r><a></b>&undefined;</r>", "line 1, column 8")]
+    public void An_end_tag_that_does_not_match_its_start_tag_is_a_mismatched_tag_at_its_name(string xml, string place)
+    {
+        Error(xml).Should().Be($"mismatched tag: {place}");
+    }
+
+    [Theory]
+    [InlineData("<r><a></b x></r>", 10)]
+    [InlineData("<r><a></b/></r>", 9)]
+    [InlineData("<r><a></b\u0001></r>", 9)]
+    public void An_end_tag_that_does_not_match_is_first_an_invalid_token_where_expat_stops_reading_it(
+        string xml,
+        int column)
+    {
+        Error(xml).Should().Be($"not well-formed (invalid token): line 1, column {column}");
+    }
+
+    [Theory]
+    [InlineData("<r><a></a x></r>")]
     public void Other_xml_that_is_not_well_formed_is_an_invalid_token(string xml)
     {
         Error(xml).Should().MatchRegex(@"^not well-formed \(invalid token\): line 1, column \d+$");

@@ -17,6 +17,7 @@ internal static partial class XmlBody
     private const string UnboundPrefix = "unbound prefix";
     private const string InvalidToken = "not well-formed (invalid token)";
     private const string UndefinedEntityError = "undefined entity";
+    private const string MismatchedTag = "mismatched tag";
     private const string XmlnsPrefix = "xmlns:";
 
     /// <summary>XML binds the prefix <c>xml</c> in every document, without a declaration.</summary>
@@ -319,7 +320,8 @@ internal static partial class XmlBody
     /// Where expat stops at a fault the reader names, when that is not at the reader's place, with the name of the
     /// innermost open element, if any. Expat reads <c>]]&gt;</c> in an element's content as one invalid token, which it
     /// names at the <c>&gt;</c>, and refuses a processing instruction whose target is xml in another case after the
-    /// target.
+    /// target. The reader refuses an end tag whose name is not the open element's at the name; expat refuses it there
+    /// as a mismatched tag, once it has read the end tag as a token, and otherwise where the token goes wrong.
     /// </summary>
     private static (string Error, int Index)? FaultAt(string text, XmlException exception, string? element)
     {
@@ -341,6 +343,24 @@ internal static partial class XmlBody
             if (target.Equals("xml", StringComparison.OrdinalIgnoreCase) && target is not "xml")
             {
                 return (InvalidToken, end);
+            }
+        }
+
+        if (element is not null
+            && place >= 2
+            && text.AsSpan(place - 2).StartsWith("</", StringComparison.Ordinal)
+            && XmlConvert.IsStartNCNameChar(text[place]))
+        {
+            var name = QualifiedNameEnd(text, place + 1);
+            var end = SkipSpace(text, name);
+            if (end < text.Length && text[end] != '>')
+            {
+                return (InvalidToken, end);
+            }
+
+            if (end < text.Length && !text.AsSpan(place, name - place).SequenceEqual(element))
+            {
+                return (MismatchedTag, place);
             }
         }
 
