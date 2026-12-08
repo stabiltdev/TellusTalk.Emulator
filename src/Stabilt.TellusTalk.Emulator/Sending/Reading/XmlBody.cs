@@ -73,7 +73,7 @@ internal static partial class XmlBody
         // The reader reads as it is made, so it is made where a failure to read is caught; and disposing it closes the
         // input, whose end the catch still reads.
         XmlTextReader? reader = null;
-        var document = new Element(DocumentScope);
+        var document = new Element(null, DocumentScope);
         var open = new Stack<Element>();
         open.Push(document);
         int? rootEnd = null;
@@ -108,7 +108,9 @@ internal static partial class XmlBody
         }
         catch (XmlException exception)
         {
-            return NearTheEnd(text, exception, ending, rootEnd) is var (error, index)
+            var stop = NearTheEnd(text, exception, ending, rootEnd) ?? FaultAt(text, exception, open.Peek().Name);
+
+            return stop is var (error, index)
                 ? At(error, text, index, marked)
                 : AtFault(text, exception, input.Ended, marked);
         }
@@ -175,7 +177,7 @@ internal static partial class XmlBody
             return (line, column);
         }
 
-        var element = new Element(prefixes);
+        var element = new Element(name, prefixes);
         parent.Children.Add((name[(name.LastIndexOf(':', StringComparison.Ordinal) + 1)..], element));
         if (!empty)
         {
@@ -314,6 +316,27 @@ internal static partial class XmlBody
     }
 
     /// <summary>
+    /// Where expat stops at a fault the reader names, when that is not at the reader's place, with the name of the
+    /// innermost open element, if any. Expat reads <c>]]&gt;</c> in an element's content as one invalid token, which it
+    /// names at the <c>&gt;</c>.
+    /// </summary>
+    private static (string Error, int Index)? FaultAt(string text, XmlException exception, string? element)
+    {
+        if (exception.LineNumber == 0)
+        {
+            return null;
+        }
+
+        var place = Offset(text, exception.LineNumber, exception.LinePosition);
+        if (element is not null && text.AsSpan(place).StartsWith("]]>", StringComparison.Ordinal))
+        {
+            return (InvalidToken, place + 2);
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Expat names the body's end when the document stops short, and the reader names that place too. The reader names
     /// no place for a missing root, found at the body's end, or for entities expanded past its limit, which is put at
     /// the body's start, a choice no answer of K8's was seen to confirm.
@@ -420,8 +443,13 @@ internal static partial class XmlBody
     private static MalformedXml Malformed(string error, int line, int column, bool marked) =>
         Malformed(error, line, marked && line == 1 ? column + 1 : column);
 
-    private sealed class Element(IReadOnlySet<string> prefixes)
+    /// <summary>
+    /// An element as it is read, by its name with its prefix; the document is an element without a name.
+    /// </summary>
+    private sealed class Element(string? name, IReadOnlySet<string> prefixes)
     {
+        public string? Name { get; } = name;
+
         public IReadOnlySet<string> Prefixes { get; } = prefixes;
 
         public List<(string Name, Element Element)> Children { get; } = [];

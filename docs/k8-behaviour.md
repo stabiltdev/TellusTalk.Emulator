@@ -603,9 +603,9 @@ is settled when someone observes the real thing.
   an entity that is not declared, a byte that does not decode or what follows the root element, such as an end tag
   that does not match its start tag, which pyexpat answers `mismatched tag`; the emulator answers
   `not well-formed (invalid token)` at the place .NET's reader names, or at line 1, column 0 where it names none. It
-  counts columns in characters, as K8 did, a surrogate pair as one. That place is not always pyexpat's: `]]>` in an
-  element's text is refused at the first `]`, where pyexpat names the `>`, and a processing instruction whose target
-  is `XML` at the target, where pyexpat names the character after it.
+  counts columns in characters, as K8 did, a surrogate pair as one. pyexpat refuses `]]>` in an element's content at
+  its `>`, and the emulator does. Otherwise that place is not always pyexpat's: a processing instruction whose target
+  is `XML` is refused at the target, where pyexpat names the character after it.
 - How K8 refuses what follows the root element other than an element and part of a character. pyexpat reads
   whitespace, comments and processing instructions there, and refuses the first other token with
   `junk after document element` where it begins; a character that starts no token there, such as `&`, `=` or the `/`

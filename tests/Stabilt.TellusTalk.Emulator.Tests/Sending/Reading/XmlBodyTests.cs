@@ -849,6 +849,21 @@ public sealed class XmlBodyTests
         Error("<root><text>åäöåäö</text>&</root>").Should().Be("not well-formed (invalid token): line 1, column 26");
     }
 
+    [Theory]
+    [InlineData("<r>a]]>b</r>", "line 1, column 6")]
+    [InlineData("<r>]]></r>", "line 1, column 5")]
+    [InlineData("<r>a]]]>b</r>", "line 1, column 7")]
+    [InlineData("<r>a\n]]>b</r>", "line 2, column 2")]
+    [InlineData("<r><a/>]]><b/></r>", "line 1, column 9")]
+    [InlineData("<r>å]]></r>", "line 1, column 6")]
+    [InlineData("<r>]]>", "line 1, column 5")]
+    public void The_end_of_a_CDATA_section_in_an_elements_content_is_an_invalid_token_at_its_greater_than_sign(
+        string xml,
+        string place)
+    {
+        Error(xml).Should().Be($"not well-formed (invalid token): {place}");
+    }
+
     [Fact]
     public void A_doctype_is_read()
     {
