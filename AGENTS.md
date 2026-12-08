@@ -82,5 +82,7 @@ ASP.NET Core minimal APIs, Razor components rendered on the server, one containe
 - A test that sends the same text to the same number twice within five minutes meets a held-back message; give each send
   its own text, unless the test is about duplicates.
 - A new setting goes into `EmulatorOptions`, the README's settings table, and both packages' builders.
+- A change that someone running the image or taking a package notices goes into `CHANGELOG.md` under `Unreleased`.
+  Before a version tag, that heading takes the version and the date.
 - `Aspire.Hosting` stays on the oldest version without a known vulnerability; moving every package to its newest leaves
   it out.
