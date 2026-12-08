@@ -174,8 +174,6 @@ Assert.Empty(message.GetProperty("warnings").EnumerateArray());
 | `Emulator__SmsSender` | `replysms` | The user's Sender in TellusTalk: `replysms`, `text:<name>`, `number:<number>` or `subject`. Shown when a request has no sender field. |
 | `Emulator__ReplyNumbers` | `+46701740698` | The numbers TellusTalk hands out for replies, `+` and digits, separated by commas and tried in the order written. Each user is shown one per recipient: the first no other user holds for that recipient, kept as long as the emulator holds a message between them that shows it; when every number is held, the first is shared. Shown for `replysms`, for Sender `replysms` or `subject`, when the sender field K8 chose is empty, and for an `sms_originator_number` that is not `+` and digits. |
 | `Emulator__SmsMaxParts` | `8` | The user's Max number of parts in TellusTalk, 1 or more: a text sent without `sms_max_parts` is cut to what fits that many parts. `sms_max_parts` holds over it. |
-| `Emulator__ReplyNumber` | none | Obsolete. Honoured only when `Emulator__ReplyNumbers` is not set, as a pool of one. |
-| `Emulator__AccountSender` | none | Obsolete. Honoured only when `Emulator__SmsSender` is not set: a value of `+` and digits means `replysms` with that number as a pool of one (unless `ReplyNumbers` or `ReplyNumber` is set); anything else means `text:<value>`. |
 | `Emulator__RetentionLimit` | `1000` | How many messages are kept; the oldest go first. |
 | `Emulator__ReportDelaySeconds` | `1` | How long after a message is sent, or falls due, its delivery report goes out. |
 | `Emulator__FailingNumbers` | none | Numbers whose reports say the operator could not deliver, separated by commas. |

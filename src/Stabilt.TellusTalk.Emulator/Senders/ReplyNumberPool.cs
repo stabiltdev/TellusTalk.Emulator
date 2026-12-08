@@ -21,8 +21,6 @@ internal static class ReplyNumberPool
     public static IReadOnlyList<string> From(EmulatorOptions options) => options switch
     {
         { ReplyNumbers: { } listed } when TryParse(listed, out var numbers) => numbers,
-        { ReplyNumber: { } number } => [number],
-        { SmsSender: null, AccountSender: { } account } when PhoneNumbers.IsPlusDigits(account) => [account],
         _ => [DefaultNumber],
     };
 

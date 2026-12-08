@@ -36,30 +36,11 @@ public sealed class ReplyNumberPoolTests
     }
 
     [Fact]
-    public void Reply_numbers_win_over_the_reply_number_and_the_account_sender()
+    public void The_pool_is_the_reply_numbers_that_are_set()
     {
-        var options = new EmulatorOptions
-        {
-            ReplyNumbers = "+46701740697, +46701740696",
-            ReplyNumber = "+46701740695",
-            AccountSender = "+46701740694",
-        };
+        var options = new EmulatorOptions { ReplyNumbers = "+46701740697, +46701740696" };
 
         ReplyNumberPool.From(options).Should().Equal("+46701740697", "+46701740696");
-    }
-
-    [Fact]
-    public void The_reply_number_is_a_pool_of_one()
-    {
-        ReplyNumberPool.From(new EmulatorOptions { ReplyNumber = "+46701740695" }).Should().Equal("+46701740695");
-    }
-
-    [Fact]
-    public void An_account_sender_number_is_a_pool_of_one_when_no_sms_sender_is_set()
-    {
-        ReplyNumberPool.From(new EmulatorOptions { AccountSender = "+46701740694" }).Should().Equal("+46701740694");
-        ReplyNumberPool.From(new EmulatorOptions { AccountSender = "+46701740694", SmsSender = "replysms" })
-            .Should().Equal("+46701740698");
     }
 
     [Fact]
