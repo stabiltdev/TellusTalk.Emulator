@@ -588,6 +588,8 @@ is settled when someone observes the real thing.
   what text.
 - How K8 reads JSON that is false by Python's truth test, such as `null`, `[]` or `""`, and an empty body of another
   type than JSON; the emulator reads each as an empty object, as K8 read JSON that does not parse.
+- How K8 reads `NaN`, `Infinity` and `-Infinity` in a JSON body, which Python's `json` reads by default; the emulator
+  takes such a body as JSON that does not parse, so it is refused for its `to`.
 - What K8 does with a body of another type than JSON, XML, a form and `text/plain`, or without a type; the emulator
   hands its bytes to the validator, as K8 did for `text/plain`.
 - How K8 reads text beside child elements, a root without child elements, whitespace around a value other than
