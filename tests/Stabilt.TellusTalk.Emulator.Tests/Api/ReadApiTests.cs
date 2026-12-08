@@ -245,6 +245,27 @@ public sealed class ReadApiTests
     }
 
     [Fact]
+    public async Task A_form_message_has_the_fields_TellusTalk_read_and_the_form_as_sent_as_its_request()
+    {
+        await using var emulator = new EmulatorFactory();
+        const string form = "to=sms%3A%2B46701740605&text=Probe+form+in+the+read+API&sms_max_parts=1&echo_n=2";
+        using var response = await emulator.Send(form, contentType: "application/x-www-form-urlencoded");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var list = await Get(emulator, "/api/messages");
+
+        var message = list.RootElement.GetProperty("messages")[0];
+        var fields = message.GetProperty("fields");
+        fields.GetProperty("to").GetString().Should().Be("sms:+46701740605");
+        fields.GetProperty("text").GetString().Should().Be("Probe form in the read API");
+        fields.GetProperty("sms_max_parts").ValueKind.Should().Be(JsonValueKind.String);
+        fields.GetProperty("sms_max_parts").GetString().Should().Be("1");
+        fields.GetProperty("echo").GetProperty("n").GetString().Should().Be("2");
+        message.GetProperty("request").GetString().Should().Be(form);
+        message.GetProperty("requestContentType").GetString().Should().Be("application/x-www-form-urlencoded");
+    }
+
+    [Fact]
     public async Task Fields_of_a_JSON_body_64_levels_deep_are_served_in_the_list_and_by_id()
     {
         await using var emulator = new EmulatorFactory();
