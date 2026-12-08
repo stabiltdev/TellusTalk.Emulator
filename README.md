@@ -56,7 +56,8 @@ docker run --rm -p 8080:8080 ghcr.io/stabiltdev/tellustalk-emulator:<version>
 ```
 
 A release is tagged with its version, such as `0.1.0`, with its major and minor version, `0.1`, and with `latest`; a
-pre-release, such as `0.2.0-beta.1`, only with its version.
+pre-release, such as `0.2.0-beta.1`, only with its version. [CHANGELOG.md](CHANGELOG.md) says what changes between
+releases.
 
 Open `http://localhost:8080/` for the page, and give the app `http://localhost:8080/` where it would have
 `https://k8api.tellustalk.com/`. Any user name and password are accepted, but the credentials must be sent up front:
