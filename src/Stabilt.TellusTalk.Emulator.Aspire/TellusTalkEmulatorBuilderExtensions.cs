@@ -77,18 +77,6 @@ public static class TellusTalkEmulatorBuilderExtensions
                     : added);
     }
 
-    /// <summary>The number TellusTalk assigns for replies, shown for <c>replysms</c>.</summary>
-    [Obsolete("Use WithReplyNumbers, which takes the numbers TellusTalk hands out for replies in the order they are tried.")]
-    public static IResourceBuilder<TellusTalkEmulatorResource> WithReplyNumber(
-        this IResourceBuilder<TellusTalkEmulatorResource> builder,
-        string number)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentException.ThrowIfNullOrWhiteSpace(number);
-
-        return builder.WithEnvironment("Emulator__ReplyNumber", number);
-    }
-
     /// <summary>
     /// The user's Max number of parts, which cuts a text sent without <c>sms_max_parts</c> to what fits that many
     /// parts; 8 by default, as the organisation's is.
@@ -101,18 +89,6 @@ public static class TellusTalkEmulatorBuilderExtensions
         ArgumentOutOfRangeException.ThrowIfLessThan(maxParts, 1);
 
         return builder.WithEnvironment("Emulator__SmsMaxParts", maxParts.ToString(CultureInfo.InvariantCulture));
-    }
-
-    /// <summary>The sender the TellusTalk account is configured with, shown when a request sets none; a number stands in for two-way SMS.</summary>
-    [Obsolete("Use WithSmsSender with TellusTalkSmsSender.Text for a name, or TellusTalkSmsSender.ReplySms and WithReplyNumbers for a two-way number.")]
-    public static IResourceBuilder<TellusTalkEmulatorResource> WithAccountSender(
-        this IResourceBuilder<TellusTalkEmulatorResource> builder,
-        string sender)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentException.ThrowIfNullOrWhiteSpace(sender);
-
-        return builder.WithEnvironment("Emulator__AccountSender", sender);
     }
 
     /// <summary>Adds numbers whose delivery reports say the operator could not deliver; each call adds to the earlier ones.</summary>
