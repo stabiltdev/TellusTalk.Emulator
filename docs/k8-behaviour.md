@@ -625,8 +625,15 @@ is settled when someone observes the real thing.
   end, or where it holds back a CR or the brackets that may begin the section's end; and content left open with
   `no element found` at the end, or at a CR it holds back, or with `partial character` at a character the body ends
   inside. It refuses a UTF-16 body that ends with a byte left over where it stops short of the byte, which in content
-  is an unclosed token at the byte unless the content ends in a CR or a bracket. The emulator answers each so, but for
-  a body that ends in its doctype, which it answers as .NET's reader refuses it.
+  is an unclosed token at the byte unless the content ends in a CR or a bracket. In a doctype its tokens are smaller,
+  such as a declaration's opening, a name or a literal: it refuses the one the body ends inside where it begins, and
+  between them finds no element at the end, a CR there counted as a line break, or a partial character at a character
+  the body ends inside, at a name's start when it follows the name. A byte left over there is an unclosed token at the
+  byte, unless the doctype ends in a `]` or `)`, or in a name where its grammar takes any name, which it reads to the
+  end; there it finds no element. The emulator answers each so, but for a doctype that refers to a parameter entity,
+  which it expands, as the next point says. pyexpat refuses a name its grammar does not take there, such as `#PCD` cut
+  short of `#PCDATA` or a keyword a byte left over follows, with `syntax error` where the name begins; the emulator
+  answers that as .NET's reader refuses it.
 - How K8 reads a doctype beyond a name and an entity it declares, and an entity that is not declared elsewhere than in
   an element's text. pyexpat, as Python's ElementTree runs it, refuses one in an attribute's value with
   `undefined entity` where the element's start tag begins, and the emulator does. pyexpat fetches nothing, and refuses
