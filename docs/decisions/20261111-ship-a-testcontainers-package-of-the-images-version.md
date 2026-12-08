@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [ADR 20261208-ship-a-testcontainers-package-for-the-oldest-dotnet-in-support](20261208-ship-a-testcontainers-package-for-the-oldest-dotnet-in-support.md)
 date: 2026-11-11
 deciders: [Peter Hedberg]
 ---
