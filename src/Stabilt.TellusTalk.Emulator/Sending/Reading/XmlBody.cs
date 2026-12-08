@@ -318,7 +318,8 @@ internal static partial class XmlBody
     /// <summary>
     /// Where expat stops at a fault the reader names, when that is not at the reader's place, with the name of the
     /// innermost open element, if any. Expat reads <c>]]&gt;</c> in an element's content as one invalid token, which it
-    /// names at the <c>&gt;</c>.
+    /// names at the <c>&gt;</c>, and refuses a processing instruction whose target is xml in another case after the
+    /// target.
     /// </summary>
     private static (string Error, int Index)? FaultAt(string text, XmlException exception, string? element)
     {
@@ -331,6 +332,16 @@ internal static partial class XmlBody
         if (element is not null && text.AsSpan(place).StartsWith("]]>", StringComparison.Ordinal))
         {
             return (InvalidToken, place + 2);
+        }
+
+        if (place >= 2 && text.AsSpan(place - 2).StartsWith("<?", StringComparison.Ordinal))
+        {
+            var end = NameEnd(text, place);
+            var target = text.AsSpan(place, end - place);
+            if (target.Equals("xml", StringComparison.OrdinalIgnoreCase) && target is not "xml")
+            {
+                return (InvalidToken, end);
+            }
         }
 
         return null;
