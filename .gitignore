@@ -17,3 +17,6 @@ riderModule.iml
 
 # Superpowers scratch
 .superpowers/
+
+# Playwright MCP session logs and snapshots
+.playwright-mcp/
