@@ -1,7 +1,8 @@
 # What K8 was seen to do
 
 The emulator does what TellusTalk's K8 service was seen to do, and follows TellusTalk's
-[published specification](https://k8api.tellustalk.com/openapi_docs/redoc.html) where nothing was seen. Each
+[published specification](https://k8api.tellustalk.com/openapi_docs/redoc.html), or a reading of what K8 answered,
+where nothing was seen. Each
 observation carries its date, so a later change in TellusTalk's API can be told from an old observation. Numbers are
 from PTS's range for fiction, and no account is named.
 
@@ -336,6 +337,9 @@ for the sender fields.
 - **2026-12-04:** `sms_max_parts` that is `"abc"` or `[1]`, and `sms_validity_time: "1.0"` → `Invalid sms_max_parts not
   an int: abc`, `... [1]` and `Invalid sms_validity_time not an int: 1.0`; `sms_max_parts` of `1.5`, and of `true` →
   accepted.
+- **2026-12-09:** `sms_max_parts: NaN` → `Invalid sms_max_parts not an int: nan`, and `sms_validity_time: Infinity` and
+  `sms_max_parts: -Infinity` → `cannot convert float infinity to integer`, so K8 reads the three constants in a JSON
+  body, as Python's `json` does by default.
 - **2026-12-09:** `sms_max_parts: 1e400` → `cannot convert float infinity to integer`, without the field's name: Python's
   `json` reads the number as infinity, and `int()` of it raises an `OverflowError`, which K8 answers with its text
   alone, where it answers a `ValueError` as `Invalid <field> not an int: <value>`.
@@ -542,8 +546,9 @@ receiver. A send that went out reported `txtDELIVERY_FAILED` within about three 
 
 ## Not observed
 
-Where TellusTalk's behaviour has not been observed, the emulator follows its specification. These are the places; each
-is settled when someone observes the real thing.
+Where TellusTalk's behaviour has not been observed, the emulator follows its specification or, where one of K8's
+answers shows how it reads a value, a reading of that answer, such as Python's `int()` or truth test. These are the
+places; each is settled when someone observes the real thing.
 
 - How K8 cuts a text to more than one part, and binary content; the emulator keeps the parts as the text splits, and
   binary content whole.
@@ -616,8 +621,9 @@ is settled when someone observes the real thing.
   what text.
 - How K8 reads JSON that is false by Python's truth test, such as `null`, `[]` or `""`, and an empty body of another
   type than JSON; the emulator reads each as an empty object, as K8 read JSON that does not parse.
-- How K8 reads `NaN`, `Infinity` and `-Infinity` in a JSON body, which Python's `json` reads by default; the emulator
-  takes such a body as JSON that does not parse, so it is refused for its `to`.
+- What K8 does with `NaN`, `Infinity` and `-Infinity` in a field other than `sms_max_parts` and `sms_validity_time`,
+  where it was seen to read them; the emulator does not read them anywhere, and takes such a body as JSON that does
+  not parse, so it is refused for its `to`.
 - What K8 does with a body of another type than JSON, XML, a form and `text/plain`, or without a type; the emulator
   hands its bytes to the validator, as K8 did for `text/plain`.
 - How K8 reads text beside child elements, a root without child elements, whitespace around a value other than
