@@ -157,16 +157,14 @@ internal static class SendRequestRules
 
     /// <summary>
     /// K8 was seen to check the deprecated <c>sms_format</c> in place of an absent <c>sms_character_set</c>, naming it
-    /// <c>sms_character_set</c> all the same. That it does so for a null one too, and that a binary SMS's <c>sms_udh</c>
-    /// meets the truth test, are readings.
+    /// <c>sms_character_set</c> all the same, and to take an empty one. That it does both for a null one too, and that a
+    /// binary SMS's <c>sms_udh</c> meets the truth test, are readings.
     /// </summary>
     private static RefusedByTellusTalk? CharacterSet(SendRequestBody body)
     {
-        var value = body.SmsCharacterSet.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
-            ? body.SmsFormat
-            : body.SmsCharacterSet;
+        var value = IsUnset(body.SmsCharacterSet) ? body.SmsFormat : body.SmsCharacterSet;
 
-        if (value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+        if (IsUnset(value))
         {
             return null;
         }
@@ -186,6 +184,11 @@ internal static class SendRequestRules
             ? new RefusedByTellusTalk("400 Bad Request: Binary sms_format missing sms_udh")
             : null;
     }
+
+    /// <summary>A character set that is absent, null or empty, which K8 reads as none given.</summary>
+    internal static bool IsUnset(JsonElement value) =>
+        value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ||
+        (value.ValueKind == JsonValueKind.String && value.GetString()!.Length == 0);
 
     private static RefusedByTellusTalk? Header(SendRequestBody body) =>
         body.SmsHeader.ValueKind is JsonValueKind.Undefined or JsonValueKind.String

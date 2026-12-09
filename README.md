@@ -200,8 +200,8 @@ The emulator refuses:
   - a `reply_to` or `report_to` that is null, a number or a boolean;
   - an `sms_validity_time` or `sms_max_parts` that Python's `int()` cannot read, such as null, `"abc"`, `"1.0"` or
     `[1]` (`Invalid sms_max_parts not an int: abc`); a number with a fraction, `true` and `false` pass;
-  - a character set, `sms_character_set` or, when that is absent or null, `sms_format`, that is neither null nor a
-    string, or a string other than `optimize`, `gsm`, `unicode` or `binary`, matched exactly; and a binary SMS whose
+  - a character set, `sms_character_set` or, when that is absent, null or empty, `sms_format`, that is neither null nor
+    a string, or a string other than `optimize`, `gsm`, `unicode` or `binary`, matched exactly; and a binary SMS whose
     `sms_udh` is absent, null or empty, `0` and `false` included;
   - an `sms_header` that is not a string, null included;
   - a sender field (`subject`, `sms_originator_source`, `sms_originator_text` or `sms_originator_number`) that is null

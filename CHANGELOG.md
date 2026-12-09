@@ -9,6 +9,7 @@ What changes between releases of the image and the three packages, which share a
 
 - A `billing_id` with letters and numbers in any script, such as `åbc123`, is accepted; one with another character,
   such as `abc_123`, is refused.
+- An empty `sms_character_set` is accepted as none given, as TellusTalk takes it.
 
 ## 1.0.0 - 2026-12-08
 

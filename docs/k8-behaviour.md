@@ -331,6 +331,11 @@ for the sender fields.
   not a string: 1` both times.
 - **2026-11-17:** `sms_character_set: "latin1"` → `Invalid sms_character_set: latin1; must be one of
   frozenset({'optimize', 'unicode', 'binary', 'gsm'})`.
+- **2026-12-09:** `sms_character_set: "GSM"` → `Invalid sms_character_set: GSM; must be one of frozenset({'gsm',
+  'unicode', 'optimize', 'binary'})`, so the value is matched exactly; `sms_character_set: ""` → accepted. That
+  day the `frozenset` came in two more orders, `{'gsm', 'unicode', 'optimize', 'binary'}` and `{'binary', 'gsm',
+  'unicode', 'optimize'}`: like the sender sources, it varies between K8's servers, and the emulator gives the order
+  of 2026-11-17.
 - **2026-11-17:** `sms_character_set: "binary"` without `sms_udh` → `400 Bad Request: Binary sms_format missing
   sms_udh`.
 - **2026-11-17:** `billing_id: "billing id-1"` → `Invalid billing_id billing id-1`.
@@ -562,13 +567,10 @@ is settled when someone observes the real thing.
   `"true"` in `sms_flash` as flash, and any other string as false.
 - Whether the refusals and server errors of 2026-11-17 carry the headers of every other answer; the emulator gives
   them those headers, as K8's sender refusals were seen to carry them.
-- Whether `sms_format` stands in for an `sms_character_set` that is `null`, as it does for one that is absent; the
-  emulator lets it.
+- Whether `sms_format` stands in for an `sms_character_set` that is `null` or `""`, as it does for one that is absent;
+  the emulator lets it.
 - What `sms_format` does beside an `sms_character_set` that is set; the emulator ignores it, whatever its value, apart
   from the `format-deprecated` warning.
-- Whether a character set is matched exactly, as a sender source is; the emulator refuses `"GSM"` and `""`.
-- Whether the character sets in K8's refusal come in another order on another of K8's servers, as the sender sources
-  do; the emulator gives the order seen.
 - Whether a binary SMS whose `sms_udh` is `""` is refused as missing, and one whose `sms_udh` is `0`, `false`, `[]` or
   `{}`; the emulator refuses them all, by the truth test.
 - Which characters K8 takes in a `billing_id` beyond `å` and those seen refused; the emulator reads it as Python's

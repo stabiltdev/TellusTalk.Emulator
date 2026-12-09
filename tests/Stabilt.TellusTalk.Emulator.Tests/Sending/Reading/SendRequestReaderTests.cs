@@ -316,6 +316,21 @@ public sealed class SendRequestReaderTests
     }
 
     [Fact]
+    public void An_empty_character_set_is_accepted_as_none_given()
+    {
+        var request = Accepted("""{"to":"sms:+46701740605","text":"Hej","sms_character_set":""}""");
+
+        request.CharacterSet.Should().BeNull();
+    }
+
+    [Fact]
+    public void An_empty_character_set_leaves_the_deprecated_sms_format_to_decide()
+    {
+        Read("""{"to":"sms:+46701740605","text":"Hej","sms_character_set":"","sms_format":"latin1"}""")
+            .Should().Be(new RefusedByTellusTalk("Invalid sms_character_set: latin1; must be one of frozenset({'optimize', 'unicode', 'binary', 'gsm'})"));
+    }
+
+    [Fact]
     public void An_empty_billing_id_is_accepted()
     {
         Read("""{"to":"sms:+46701740605","text":"Hej","billing_id":""}""").Should().BeOfType<Accepted>();
