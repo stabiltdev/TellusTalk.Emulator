@@ -207,11 +207,12 @@ internal static class SendRequestReader
     /// The deprecated <c>sms_format</c> stands in when <c>sms_character_set</c> is absent, null or empty, as
     /// <see cref="SendRequestRules"/> reads it; the rules have refused any value but the four character sets.
     /// </summary>
-    private static string? ReadCharacterSet(SendRequestBody body) =>
-        ReadString(SendRequestRules.IsUnset(body.SmsCharacterSet) ? body.SmsFormat : body.SmsCharacterSet) is
-            { Length: > 0 } characterSet
-            ? characterSet
-            : null;
+    private static string? ReadCharacterSet(SendRequestBody body)
+    {
+        var value = SendRequestRules.IsUnset(body.SmsCharacterSet) ? body.SmsFormat : body.SmsCharacterSet;
+
+        return ReadString(value) is { Length: > 0 } characterSet ? characterSet : null;
+    }
 
     /// <summary>
     /// K8 sent <c>true</c> and <c>"true"</c> as a flash SMS and <c>"false"</c> as an ordinary one, so it does not read the
