@@ -1,4 +1,6 @@
 using System.Collections.Frozen;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Stabilt.TellusTalk.Emulator.Requests;
 using Stabilt.TellusTalk.Emulator.Senders;
@@ -233,13 +235,29 @@ internal static class SendRequestRules
     }
 
     /// <summary>
-    /// K8 was seen to refuse a space and a hyphen; the specification's "alphanumeric" is read as ASCII letters and
-    /// digits, and an empty id passes.
+    /// K8 was seen to refuse a space, a hyphen, an underscore and a dot, and to take <c>å</c> and an empty id, which
+    /// reads as Python's <c>str.isalnum()</c>: every character a letter or a number, in any script.
     /// </summary>
-    private static RefusedByTellusTalk? BillingId(SendRequestBody body) =>
-        body.BillingId.ValueKind == JsonValueKind.String && !body.BillingId.GetString()!.All(char.IsAsciiLetterOrDigit)
-            ? new RefusedByTellusTalk($"Invalid billing_id {body.BillingId.GetString()}")
-            : null;
+    private static RefusedByTellusTalk? BillingId(SendRequestBody body)
+    {
+        if (body.BillingId.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var id = body.BillingId.GetString()!;
+        return id.EnumerateRunes().All(IsAlphanumeric) ? null : new RefusedByTellusTalk($"Invalid billing_id {id}");
+    }
+
+    private static bool IsAlphanumeric(Rune rune) => Rune.GetUnicodeCategory(rune) is
+        UnicodeCategory.UppercaseLetter or
+        UnicodeCategory.LowercaseLetter or
+        UnicodeCategory.TitlecaseLetter or
+        UnicodeCategory.ModifierLetter or
+        UnicodeCategory.OtherLetter or
+        UnicodeCategory.DecimalDigitNumber or
+        UnicodeCategory.LetterNumber or
+        UnicodeCategory.OtherNumber;
 
     private static string? Missing(JsonElement value, string field, string expected, string ending) =>
         value.ValueKind == JsonValueKind.Undefined

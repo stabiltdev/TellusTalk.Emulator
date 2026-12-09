@@ -334,6 +334,8 @@ for the sender fields.
 - **2026-11-17:** `sms_character_set: "binary"` without `sms_udh` → `400 Bad Request: Binary sms_format missing
   sms_udh`.
 - **2026-11-17:** `billing_id: "billing id-1"` → `Invalid billing_id billing id-1`.
+- **2026-12-09:** `billing_id` of `abc_123` and `abc.123` → `Invalid billing_id abc_123` and `... abc.123`; `åbc123`,
+  `""` and `true` → accepted.
 - **2026-11-17:** `attachments: null` → `500` with `'NoneType' object is not iterable`, and `attachments: "file"` →
   `500` with `'str' object has no attribute 'pop'`. Neither was in the admin's log.
 - **2026-11-24:** `attachments: ["file"]` → `500` with `'str' object has no attribute 'pop'`, and `attachments: 1` →
@@ -569,9 +571,9 @@ is settled when someone observes the real thing.
   do; the emulator gives the order seen.
 - Whether a binary SMS whose `sms_udh` is `""` is refused as missing, and one whose `sms_udh` is `0`, `false`, `[]` or
   `{}`; the emulator refuses them all, by the truth test.
-- Whether `billing_id: ""` is accepted, and which characters besides a space and a hyphen K8 refuses; the emulator
-  accepts an empty id and refuses any character but ASCII letters and digits, `å` included.
-- Whether a `billing_id` that is no string, such as `true` or a list, is accepted as `123` was; the emulator accepts it.
+- Which characters K8 takes in a `billing_id` beyond `å` and those seen refused; the emulator reads it as Python's
+  `str.isalnum()`, so a letter or a number in any script passes and anything else is refused.
+- Whether a `billing_id` that is a list or an object is accepted as `123` and `true` were; the emulator accepts it.
 - What a short code as the user's Sender shows; the emulator has no setting for it (issue #35).
 - Whether a message shown with a name holds a reply number for its user and recipient, as one shown with the reply
   number does; the emulator gives it none.

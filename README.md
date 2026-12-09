@@ -208,8 +208,8 @@ The emulator refuses:
     or not a string (`Invalid subject not a string: None`), an `sms_originator_source` other than `replysms`, `text`,
     `number` or `subject`, matched exactly, case included, and a source of `subject`, `text` or `number` without its
     value (`subject`, `sms_originator_text` or `sms_originator_number`, absent or empty);
-  - a `billing_id` string holding anything but ASCII letters and digits, `å` included; an empty one, or one that is no
-    string, passes.
+  - a `billing_id` string holding anything but letters and numbers, in any script (`abc_123` is refused, `åbc123` is
+    not); an empty one, or one that is no string, passes.
 
   Where TellusTalk was not seen to check two of them against each other, the order is the emulator's, and where a rule
   rests on a reading of TellusTalk's text rather than on a value seen, [k8-behaviour.md](docs/k8-behaviour.md) says so.

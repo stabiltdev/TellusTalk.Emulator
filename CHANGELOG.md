@@ -3,6 +3,13 @@
 What changes between releases of the image and the three packages, which share a version. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- A `billing_id` with letters and numbers in any script, such as `åbc123`, is accepted; one with another character,
+  such as `abc_123`, is refused.
+
 ## 1.0.0 - 2026-12-08
 
 The first stable release. The changes listed are those since 0.8.0.

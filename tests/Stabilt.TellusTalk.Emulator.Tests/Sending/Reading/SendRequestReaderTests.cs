@@ -299,6 +299,8 @@ public sealed class SendRequestReaderTests
     [InlineData("""{"sms_character_set":"binary"}""", "400 Bad Request: Binary sms_format missing sms_udh")]
     [InlineData("""{"sms_character_set":"binary","sms_udh":""}""", "400 Bad Request: Binary sms_format missing sms_udh")]
     [InlineData("""{"billing_id":"billing id-1"}""", "Invalid billing_id billing id-1")]
+    [InlineData("""{"billing_id":"abc_123"}""", "Invalid billing_id abc_123")]
+    [InlineData("""{"billing_id":"abc.123"}""", "Invalid billing_id abc.123")]
     public void Character_sets_binary_headers_and_billing_ids_k8_refuses_are_refused_with_its_text(string fields, string text)
     {
         Read($$"""{"to":"sms:+46701740605","text":"48656C6C6F",{{fields[1..]}}""")
@@ -317,6 +319,15 @@ public sealed class SendRequestReaderTests
     public void An_empty_billing_id_is_accepted()
     {
         Read("""{"to":"sms:+46701740605","text":"Hej","billing_id":""}""").Should().BeOfType<Accepted>();
+    }
+
+    [Theory]
+    [InlineData("abc123")]
+    [InlineData("åbc123")]
+    [InlineData("Ж1")]
+    public void A_billing_id_of_letters_and_digits_in_any_script_is_accepted(string id)
+    {
+        Read($$"""{"to":"sms:+46701740605","text":"Hej","billing_id":"{{id}}"}""").Should().BeOfType<Accepted>();
     }
 
     [Fact]
