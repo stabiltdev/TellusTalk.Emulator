@@ -57,6 +57,12 @@ internal static class PythonText
         _ => null,
     };
 
+    /// <summary>A number Python's <c>json</c> reads as a float too large for one, which is infinity.</summary>
+    public static bool IsInfinite(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Number &&
+        !IsInteger(value.GetRawText()) &&
+        double.IsInfinity(double.Parse(value.GetRawText(), CultureInfo.InvariantCulture));
+
     private static BigInteger? IntOfNumber(string raw)
     {
         if (IsInteger(raw))

@@ -1,7 +1,8 @@
 # What K8 was seen to do
 
 The emulator does what TellusTalk's K8 service was seen to do, and follows TellusTalk's
-[published specification](https://k8api.tellustalk.com/openapi_docs/redoc.html) where nothing was seen. Each
+[published specification](https://k8api.tellustalk.com/openapi_docs/redoc.html), or a reading of what K8 answered,
+where nothing was seen. Each
 observation carries its date, so a later change in TellusTalk's API can be told from an old observation. Numbers are
 from PTS's range for fiction, and no account is named.
 
@@ -104,6 +105,13 @@ from PTS's range for fiction, and no account is named.
   report with the whole text and `quantity` `3`; under `sms_max_parts: 1`, with the setting at 3 → the first 160
   characters and `quantity` `1`. `sms_max_parts` holds either way, and the setting applies only without it.
 
+- **2026-12-09:** a text of 306 and of 307 GSM characters → reports with `quantity` `2` and `3` and the text whole; a
+  text of 70 and of 71 characters with `ł` → `quantity` `1` and `2`, and 135 → `3`; 158 characters and `€`, which
+  takes two septets, 160 in all → `quantity` `1`, and 159 and `€` → `2`.
+- **2026-12-09:** a text of 133 and of 134 characters with `ł` → `quantity` `2` and a report whose `text` held the first
+  126, and 200 and 201 characters → `quantity` `3` and the first 189. So a part counts 67 characters and a report keeps
+  63 of each; a text of 71 and of 135 characters, within 126 and 189, came back whole.
+
 ### The header
 
 - **2026-11-24:** `sms_header: "H"` beside a text of 159 characters, and of 160 → reports with `quantity` `2` both, and
@@ -111,6 +119,9 @@ from PTS's range for fiction, and no account is named.
 - **2026-11-25:** `sms_header: "Header"` beside `Probe T23 body.` → a real phone showed the header, a blank line and the
   text. `sms_header: "H"` beside 158 characters → `quantity` `2`, so the header and the text are joined by two
   characters, `\n\n`.
+- **2026-12-09:** `sms_header: ""` beside 159 characters → `quantity` `1`, so an empty header adds no blank line.
+- **2026-12-09:** `sms_header: "Header"` beside 300 characters, with `sms_max_parts: 2` → `quantity` `2` and a `text` of
+  all 300 characters.
 
 ### Tracking links
 
@@ -326,23 +337,43 @@ for the sender fields.
 - **2026-12-04:** `sms_max_parts` that is `"abc"` or `[1]`, and `sms_validity_time: "1.0"` → `Invalid sms_max_parts not
   an int: abc`, `... [1]` and `Invalid sms_validity_time not an int: 1.0`; `sms_max_parts` of `1.5`, and of `true` →
   accepted.
+- **2026-12-09:** `sms_max_parts: NaN` → `Invalid sms_max_parts not an int: nan`, and `sms_validity_time: Infinity` and
+  `sms_max_parts: -Infinity` → `cannot convert float infinity to integer`, so K8 reads the three constants in a JSON
+  body, as Python's `json` does by default.
+- **2026-12-09:** `sms_max_parts: 1e400` → `cannot convert float infinity to integer`, without the field's name: Python's
+  `json` reads the number as infinity, and `int()` of it raises an `OverflowError`, which K8 answers with its text
+  alone, where it answers a `ValueError` as `Invalid <field> not an int: <value>`.
 - **2026-11-17:** `sms_header` that is `null` or `123` → `Invalid sms_header not a string: None` and `... 123`.
 - **2026-11-17:** `sms_character_set: 1`, and `sms_format: 1` without `sms_character_set` → `Invalid sms_character_set
   not a string: 1` both times.
 - **2026-11-17:** `sms_character_set: "latin1"` → `Invalid sms_character_set: latin1; must be one of
   frozenset({'optimize', 'unicode', 'binary', 'gsm'})`.
+- **2026-12-09:** `sms_character_set: "GSM"` → `Invalid sms_character_set: GSM; must be one of frozenset({'gsm',
+  'unicode', 'optimize', 'binary'})`, so the value is matched exactly; `sms_character_set: ""` → accepted. That
+  day the `frozenset` came in two more orders, `{'gsm', 'unicode', 'optimize', 'binary'}` and `{'binary', 'gsm',
+  'unicode', 'optimize'}`: like the sender sources, it varies between K8's servers, and the emulator gives the order
+  of 2026-11-17.
 - **2026-11-17:** `sms_character_set: "binary"` without `sms_udh` → `400 Bad Request: Binary sms_format missing
   sms_udh`.
 - **2026-11-17:** `billing_id: "billing id-1"` → `Invalid billing_id billing id-1`.
+- **2026-12-09:** `billing_id` of `abc_123` and `abc.123` → `Invalid billing_id abc_123` and `... abc.123`; `åbc123`,
+  `""` and `true` → accepted.
 - **2026-11-17:** `attachments: null` → `500` with `'NoneType' object is not iterable`, and `attachments: "file"` →
   `500` with `'str' object has no attribute 'pop'`. Neither was in the admin's log.
 - **2026-11-24:** `attachments: ["file"]` → `500` with `'str' object has no attribute 'pop'`, and `attachments: 1` →
   `500` with `'int' object is not iterable`, neither in the admin's log; `attachments: {}` → accepted and sent, though
   the admin's log answered a 500 page for that row's details and left it out of an export.
-- **2026-11-17:** a request that breaks two of these rules → the refusal of the first in these orders: `attachments`
-  before `sms_validity_time`, `sms_max_parts`, `sms_header`, `reply_to`, `report_to` and `sms_character_set`;
-  `reply_to` before `report_to` before `sms_character_set` before `sms_header`; `sms_validity_time` before
-  `sms_max_parts` before `sms_header`.
+- **2026-12-09:** `attachments` of `[]` and `""` → accepted; `[[]]` → `500` with `pop expected at most 1 argument, got
+  2`, `[1]` with `'int' object has no attribute 'pop'`, `[true]` with `'bool' object has no attribute 'pop'` and `5`
+  with `'int' object is not iterable`.
+- **2026-11-17, 2026-12-09:** a request that breaks two of these rules → the refusal of the first in these orders: `to`
+  before `attachments`; `attachments` before `sms_validity_time`, `sms_max_parts`, `sms_header`, `reply_to`,
+  `report_to` and `sms_character_set`; `billing_id` before a sender field; a sender field before `sms_max_parts`;
+  `sms_validity_time` before `report_to`; `reply_to` before `report_to` before `sms_character_set` before
+  `sms_header`; `sms_validity_time` and `sms_max_parts` before `sms_header`. Which of `sms_validity_time` and
+  `sms_max_parts` came first varied between K8's servers, the same two ways for `null` and for `"abc"`: of four servers,
+  told apart by the node at the end of `X-Request-ID`, two refused the validity time first and two the max parts, each
+  in the same way every time it was asked.
 - **2026-11-17:** each refusal of these fields but `billing_id`'s → a row in the admin's log, Blocked (1), with the
   refusal's text as `failed_reason`. The refusal of `billing_id` and the `500`s had no row.
 
@@ -515,14 +546,19 @@ receiver. A send that went out reported `txtDELIVERY_FAILED` within about three 
 
 ## Not observed
 
-Where TellusTalk's behaviour has not been observed, the emulator follows its specification. These are the places; each
-is settled when someone observes the real thing.
+Where TellusTalk's behaviour has not been observed, the emulator follows its specification or, where one of K8's
+answers shows how it reads a value, a reading of that answer, such as Python's `int()` or truth test. These are the
+places; each is settled when someone observes the real thing.
 
 - How K8 cuts a text to more than one part, and binary content; the emulator keeps the parts as the text splits, and
   binary content whole.
 - How `binary` expects its content, and how `sms_udh` and TellusTalk's own concatenation header share a part's room.
-- How K8 cuts a text with an `sms_header` to `sms_max_parts`, and whether `sms_header: ""` adds the blank line; the
-  emulator cuts the header, the blank line and the text as one, and adds nothing for an empty header.
+- How K8 cuts a text with an `sms_header` to `sms_max_parts`: 300 characters under `Header` and `sms_max_parts: 2` came
+  back whole, which does not show whether the header counts toward the limit; the emulator cuts the header, the blank
+  line and the text as one.
+- What a phone gets of a UCS-2 text of several parts, whether a report keeps 63 characters a part from four parts up,
+  and with a header or a subject; the emulator cuts a report's text to 63 a part from two parts up, and a phone's to
+  nothing.
 - Whether `redirect=` and `--LINK_VIEW--` become links for an account that has tracking links turned on, if any can,
   and what the links then look like; the emulator sends them as written, as a test user's SMS had them.
 - Which refusal K8 gives when a request breaks more than one sender rule, and how its sender refusals rank against what
@@ -530,17 +566,17 @@ is settled when someone observes the real thing.
 - The types not yet tried in a given sender field, such as a decimal in `sms_originator_text` or a list in
   `sms_originator_source`; each field was seen refusing several types that are not strings, with the same text, so the
   emulator refuses every such type in all four.
-- Which refusal K8 gives when a request breaks two field rules not seen against each other, such as `to` against
-  `attachments` or `report_to` against `sms_validity_time`, and how the field rules rank against the sender fields and
-  `billing_id`; the emulator checks `to`, `text`, `attachments`, `reply_to`, `report_to`, `sms_validity_time`,
-  `sms_max_parts`, the character set, `sms_header`, the sender fields and `billing_id` in that order, which keeps every
-  order seen.
+- Which refusal K8 gives when a request breaks two field rules not seen against each other, such as `text` against
+  `attachments`, `billing_id` against `sms_validity_time`, or two sender fields; the emulator checks `to`, `text`,
+  `attachments`, `billing_id`, the sender fields, `sms_validity_time`, `sms_max_parts`, `reply_to`, `report_to`, the
+  character set and `sms_header` in that order, which keeps every order seen on the server seen first.
 - Whether `0`, `false`, `[]` and `{}` are missing or empty in `to` and `text`; K8's text reads as Python's truth test,
   so the emulator refuses them as missing or empty, and gives the type text only to a value that is true.
 - What `attachments` does beyond the values above. The emulator reads K8's texts as Python iterating the value and
-  calling `pop` on each item: a number or a boolean fails as not iterable; a non-empty string or object fails on its
-  first character or key, and a list on its first item that is a string, number, boolean or `null`; `[]`, `{}`, `""`
-  and a list of objects or lists pass.
+  calling `pop` with a name and a default on each item: a number or a boolean fails as not iterable; a non-empty string
+  or object fails on its first character or key, and a list on its first item that is not an object, a list item
+  failing as a list's `pop` does; `{}`, `""` and a list of objects pass. `[1]`, `[true]` and `[[]]` were seen to fail so
+  and `[]` and `""` to pass; the rest is the reading.
 - The types not tried in the fields above: a decimal or a boolean in `to`, a list or an object in `text` or
   `sms_header`, and a decimal or a boolean in `report_to` and `reply_to`. The emulator refuses every type but a string
   in `text` and `sms_header`, and every value but a string, a list or an object in `to`, `report_to` and `reply_to`.
@@ -549,9 +585,9 @@ is settled when someone observes the real thing.
   emulator refuses what `int()` raises on, written as Python's `str()` writes it: a string other than optional
   whitespace, an optional sign and decimal digits with single underscores between them, such as `""` (an XML body's
   `<sms_max_parts/>`), `"1e3"`, `"0x10"` or `"1__0"`; a string of more than 4,300 digits, Python's default limit; an
-  object; and a number too large for a float, which Python's `json` reads as infinity, refused as `inf` on the reading
-  that K8 catches the `OverflowError` `int()` raises there as it catches the errors of the values seen. It takes every
-  other number, `false`, and a string of any Unicode decimal digits, such as `"٢"`.
+  object; and a number too large for a float, which Python's `json` reads as infinity, refused with the `OverflowError`
+  text alone, as seen for `1e400` in `sms_max_parts`. It takes every other number, `false`, and a string of any
+  Unicode decimal digits, such as `"٢"`.
 - How K8 counts what it takes in `sms_max_parts` other than a whole number, such as `"2"` in JSON, `1.5` or `true`; the
   emulator counts what `int()` gives, `2`, `1` and `1`, and `false` as `0`, below the specification's minimum, so the
   user's Max number of parts applies. A count beyond the range of a 32-bit integer it reads as the nearest one.
@@ -560,18 +596,15 @@ is settled when someone observes the real thing.
   `"true"` in `sms_flash` as flash, and any other string as false.
 - Whether the refusals and server errors of 2026-11-17 carry the headers of every other answer; the emulator gives
   them those headers, as K8's sender refusals were seen to carry them.
-- Whether `sms_format` stands in for an `sms_character_set` that is `null`, as it does for one that is absent; the
-  emulator lets it.
+- Whether `sms_format` stands in for an `sms_character_set` that is `null` or `""`, as it does for one that is absent;
+  the emulator lets it.
 - What `sms_format` does beside an `sms_character_set` that is set; the emulator ignores it, whatever its value, apart
   from the `format-deprecated` warning.
-- Whether a character set is matched exactly, as a sender source is; the emulator refuses `"GSM"` and `""`.
-- Whether the character sets in K8's refusal come in another order on another of K8's servers, as the sender sources
-  do; the emulator gives the order seen.
 - Whether a binary SMS whose `sms_udh` is `""` is refused as missing, and one whose `sms_udh` is `0`, `false`, `[]` or
   `{}`; the emulator refuses them all, by the truth test.
-- Whether `billing_id: ""` is accepted, and which characters besides a space and a hyphen K8 refuses; the emulator
-  accepts an empty id and refuses any character but ASCII letters and digits, `å` included.
-- Whether a `billing_id` that is no string, such as `true` or a list, is accepted as `123` was; the emulator accepts it.
+- Which characters K8 takes in a `billing_id` beyond `å` and those seen refused; the emulator reads it as Python's
+  `str.isalnum()`, so a letter or a number in any script passes and anything else is refused.
+- Whether a `billing_id` that is a list or an object is accepted as `123` and `true` were; the emulator accepts it.
 - What a short code as the user's Sender shows; the emulator has no setting for it (issue #35).
 - Whether a message shown with a name holds a reply number for its user and recipient, as one shown with the reply
   number does; the emulator gives it none.
@@ -588,8 +621,9 @@ is settled when someone observes the real thing.
   what text.
 - How K8 reads JSON that is false by Python's truth test, such as `null`, `[]` or `""`, and an empty body of another
   type than JSON; the emulator reads each as an empty object, as K8 read JSON that does not parse.
-- How K8 reads `NaN`, `Infinity` and `-Infinity` in a JSON body, which Python's `json` reads by default; the emulator
-  takes such a body as JSON that does not parse, so it is refused for its `to`.
+- What K8 does with `NaN`, `Infinity` and `-Infinity` in a field other than `sms_max_parts` and `sms_validity_time`,
+  where it was seen to read them; the emulator does not read them anywhere, and takes such a body as JSON that does
+  not parse, so it is refused for its `to`.
 - What K8 does with a body of another type than JSON, XML, a form and `text/plain`, or without a type; the emulator
   hands its bytes to the validator, as K8 did for `text/plain`.
 - How K8 reads text beside child elements, a root without child elements, whitespace around a value other than

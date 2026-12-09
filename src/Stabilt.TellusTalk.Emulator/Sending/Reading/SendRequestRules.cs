@@ -1,4 +1,6 @@
 using System.Collections.Frozen;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Stabilt.TellusTalk.Emulator.Requests;
 using Stabilt.TellusTalk.Emulator.Senders;
@@ -28,14 +30,14 @@ internal static class SendRequestRules
         To,
         Text,
         Attachments,
-        ReplyTo,
-        ReportTo,
+        BillingId,
+        Sender,
         ValidityTime,
         MaxParts,
+        ReplyTo,
+        ReportTo,
         CharacterSet,
         Header,
-        Sender,
-        BillingId,
     ];
 
     /// <summary>Every field whose shape the schemas fix, by its JSON name.</summary>
@@ -105,9 +107,10 @@ internal static class SendRequestRules
     }
 
     /// <summary>
-    /// K8's two texts, for <c>null</c> and <c>"file"</c>, are read as Python iterating <c>attachments</c> and calling
-    /// <c>pop</c> on each item, so what cannot be iterated, or an item without <c>pop</c>, is taken to fail with Python's
-    /// own error: a string's items are its characters, an object's its keys.
+    /// K8's texts are read as Python iterating <c>attachments</c> and calling <c>pop</c> with a name and a default on
+    /// each item, so what cannot be iterated, or an item that is not an object, fails with Python's own error: a
+    /// string's items are its characters, an object's its keys. A list item fails as a list's <c>pop</c> does, which
+    /// takes no default.
     /// </summary>
     private static FailedInTellusTalk? Attachments(SendRequestBody body)
     {
@@ -119,12 +122,18 @@ internal static class SendRequestRules
             JsonValueKind.String or JsonValueKind.Object => PythonText.IsFalse(attachments) ? null : NoPop("str"),
             JsonValueKind.Array => attachments
                 .EnumerateArray()
-                .Where(item => item.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
-                .Select(item => NoPop(PythonText.TypeName(item)))
-                .FirstOrDefault(),
+                .Select(ItemFailure)
+                .FirstOrDefault(failure => failure is not null),
             _ => new FailedInTellusTalk($"'{PythonText.TypeName(attachments)}' object is not iterable"),
         };
     }
+
+    private static FailedInTellusTalk? ItemFailure(JsonElement item) => item.ValueKind switch
+    {
+        JsonValueKind.Object => null,
+        JsonValueKind.Array => new FailedInTellusTalk("pop expected at most 1 argument, got 2"),
+        _ => NoPop(PythonText.TypeName(item)),
+    };
 
     private static FailedInTellusTalk NoPop(string type) => new($"'{type}' object has no attribute 'pop'");
 
@@ -138,6 +147,10 @@ internal static class SendRequestRules
             : new RefusedByTellusTalk(
                 $"400 Bad Request: {field} is of type <class '{PythonText.TypeName(value)}'>. Expected (list,dict,str)");
 
+    /// <summary>
+    /// Which of the validity time and the max parts K8 refuses first varies between its servers; the emulator keeps the
+    /// order of the server seen first.
+    /// </summary>
     private static RefusedByTellusTalk? ValidityTime(SendRequestBody body) =>
         Count(body.SmsValidityTime, "sms_validity_time");
 
@@ -146,25 +159,31 @@ internal static class SendRequestRules
     /// <summary>
     /// K8 was seen to refuse <c>null</c>, <c>"abc"</c>, <c>"1.0"</c> and <c>[1]</c> and to take <c>"2"</c>,
     /// <c>1.5</c> and <c>true</c>, which reads as Python's <c>int()</c> run on the value, so whatever <c>int()</c>
-    /// raises on is refused.
+    /// raises on is refused. A <c>ValueError</c> is written as the field's refusal; the <c>OverflowError</c> of
+    /// infinity, which Python's <c>json</c> reads for <c>1e400</c>, came back as its own text alone.
     /// </summary>
-    private static RefusedByTellusTalk? Count(JsonElement value, string field) =>
-        value.ValueKind == JsonValueKind.Undefined || PythonText.Int(value) is not null
-            ? null
+    private static RefusedByTellusTalk? Count(JsonElement value, string field)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined || PythonText.Int(value) is not null)
+        {
+            return null;
+        }
+
+        return PythonText.IsInfinite(value)
+            ? new RefusedByTellusTalk("cannot convert float infinity to integer")
             : new RefusedByTellusTalk($"Invalid {field} not an int: {PythonText.Of(value)}");
+    }
 
     /// <summary>
     /// K8 was seen to check the deprecated <c>sms_format</c> in place of an absent <c>sms_character_set</c>, naming it
-    /// <c>sms_character_set</c> all the same. That it does so for a null one too, and that a binary SMS's <c>sms_udh</c>
-    /// meets the truth test, are readings.
+    /// <c>sms_character_set</c> all the same, and to take an empty one. That it does both for a null one too, and that a
+    /// binary SMS's <c>sms_udh</c> meets the truth test, are readings.
     /// </summary>
     private static RefusedByTellusTalk? CharacterSet(SendRequestBody body)
     {
-        var value = body.SmsCharacterSet.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
-            ? body.SmsFormat
-            : body.SmsCharacterSet;
+        var value = IsUnset(body.SmsCharacterSet) ? body.SmsFormat : body.SmsCharacterSet;
 
-        if (value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+        if (IsUnset(value))
         {
             return null;
         }
@@ -184,6 +203,11 @@ internal static class SendRequestRules
             ? new RefusedByTellusTalk("400 Bad Request: Binary sms_format missing sms_udh")
             : null;
     }
+
+    /// <summary>A character set that is absent, null or empty, which K8 reads as none given.</summary>
+    internal static bool IsUnset(JsonElement value) =>
+        value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ||
+        (value.ValueKind == JsonValueKind.String && value.GetString()!.Length == 0);
 
     private static RefusedByTellusTalk? Header(SendRequestBody body) =>
         body.SmsHeader.ValueKind is JsonValueKind.Undefined or JsonValueKind.String
@@ -233,13 +257,29 @@ internal static class SendRequestRules
     }
 
     /// <summary>
-    /// K8 was seen to refuse a space and a hyphen; the specification's "alphanumeric" is read as ASCII letters and
-    /// digits, and an empty id passes.
+    /// K8 was seen to refuse a space, a hyphen, an underscore and a dot, and to take <c>å</c> and an empty id, which
+    /// reads as Python's <c>str.isalnum()</c>: every character a letter or a number, in any script.
     /// </summary>
-    private static RefusedByTellusTalk? BillingId(SendRequestBody body) =>
-        body.BillingId.ValueKind == JsonValueKind.String && !body.BillingId.GetString()!.All(char.IsAsciiLetterOrDigit)
-            ? new RefusedByTellusTalk($"Invalid billing_id {body.BillingId.GetString()}")
-            : null;
+    private static RefusedByTellusTalk? BillingId(SendRequestBody body)
+    {
+        if (body.BillingId.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var id = body.BillingId.GetString()!;
+        return id.EnumerateRunes().All(IsAlphanumeric) ? null : new RefusedByTellusTalk($"Invalid billing_id {id}");
+    }
+
+    private static bool IsAlphanumeric(Rune rune) => Rune.GetUnicodeCategory(rune) is
+        UnicodeCategory.UppercaseLetter or
+        UnicodeCategory.LowercaseLetter or
+        UnicodeCategory.TitlecaseLetter or
+        UnicodeCategory.ModifierLetter or
+        UnicodeCategory.OtherLetter or
+        UnicodeCategory.DecimalDigitNumber or
+        UnicodeCategory.LetterNumber or
+        UnicodeCategory.OtherNumber;
 
     private static string? Missing(JsonElement value, string field, string expected, string ending) =>
         value.ValueKind == JsonValueKind.Undefined

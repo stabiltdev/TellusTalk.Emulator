@@ -184,6 +184,9 @@ public sealed class SendRequestReaderTests
     [InlineData("\"file\"", "'str' object has no attribute 'pop'")]
     [InlineData("[\"file\"]", "'str' object has no attribute 'pop'")]
     [InlineData("[{\"name\":\"a.txt\"},3]", "'int' object has no attribute 'pop'")]
+    [InlineData("[[]]", "pop expected at most 1 argument, got 2")]
+    [InlineData("[{\"name\":\"a.txt\"},[1]]", "pop expected at most 1 argument, got 2")]
+    [InlineData("[3,[]]", "'int' object has no attribute 'pop'")]
     [InlineData("{\"name\":\"a.txt\"}", "'str' object has no attribute 'pop'")]
     public void Attachments_k8_cannot_take_fail_as_k8_does(string attachments, string text)
     {
@@ -278,6 +281,27 @@ public sealed class SendRequestReaderTests
     }
 
     [Fact]
+    public void A_billing_id_is_refused_before_the_sender_fields()
+    {
+        Read("""{"to":"sms:+46701740605","text":"Hej","sms_originator_text":null,"billing_id":"a b"}""")
+            .Should().Be(new RefusedByTellusTalk("Invalid billing_id a b"));
+    }
+
+    [Fact]
+    public void The_sender_fields_are_refused_before_the_max_parts()
+    {
+        Read("""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":"abc","sms_originator_text":null}""")
+            .Should().Be(new RefusedByTellusTalk("Invalid sms_originator_text not a string: None"));
+    }
+
+    [Fact]
+    public void The_validity_time_is_refused_before_report_to()
+    {
+        Read("""{"to":"sms:+46701740605","text":"Hej","report_to":null,"sms_validity_time":"abc"}""")
+            .Should().Be(new RefusedByTellusTalk("Invalid sms_validity_time not an int: abc"));
+    }
+
+    [Fact]
     public void The_max_parts_are_refused_before_the_header()
     {
         Read("""{"to":"sms:+46701740605","text":"Hej","sms_header":123,"sms_max_parts":null}""")
@@ -299,6 +323,8 @@ public sealed class SendRequestReaderTests
     [InlineData("""{"sms_character_set":"binary"}""", "400 Bad Request: Binary sms_format missing sms_udh")]
     [InlineData("""{"sms_character_set":"binary","sms_udh":""}""", "400 Bad Request: Binary sms_format missing sms_udh")]
     [InlineData("""{"billing_id":"billing id-1"}""", "Invalid billing_id billing id-1")]
+    [InlineData("""{"billing_id":"abc_123"}""", "Invalid billing_id abc_123")]
+    [InlineData("""{"billing_id":"abc.123"}""", "Invalid billing_id abc.123")]
     public void Character_sets_binary_headers_and_billing_ids_k8_refuses_are_refused_with_its_text(string fields, string text)
     {
         Read($$"""{"to":"sms:+46701740605","text":"48656C6C6F",{{fields[1..]}}""")
@@ -314,9 +340,33 @@ public sealed class SendRequestReaderTests
     }
 
     [Fact]
+    public void An_empty_character_set_is_accepted_as_none_given()
+    {
+        var request = Accepted("""{"to":"sms:+46701740605","text":"Hej","sms_character_set":""}""");
+
+        request.CharacterSet.Should().BeNull();
+    }
+
+    [Fact]
+    public void An_empty_character_set_leaves_the_deprecated_sms_format_to_decide()
+    {
+        Read("""{"to":"sms:+46701740605","text":"Hej","sms_character_set":"","sms_format":"latin1"}""")
+            .Should().Be(new RefusedByTellusTalk("Invalid sms_character_set: latin1; must be one of frozenset({'optimize', 'unicode', 'binary', 'gsm'})"));
+    }
+
+    [Fact]
     public void An_empty_billing_id_is_accepted()
     {
         Read("""{"to":"sms:+46701740605","text":"Hej","billing_id":""}""").Should().BeOfType<Accepted>();
+    }
+
+    [Theory]
+    [InlineData("abc123")]
+    [InlineData("åbc123")]
+    [InlineData("Ж1")]
+    public void A_billing_id_of_letters_and_digits_in_any_script_is_accepted(string id)
+    {
+        Read($$"""{"to":"sms:+46701740605","text":"Hej","billing_id":"{{id}}"}""").Should().BeOfType<Accepted>();
     }
 
     [Fact]
@@ -778,16 +828,21 @@ public sealed class SendRequestReaderTests
         Accepted($$"""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":{{value}}}""").MaxParts.Should().Be(count);
     }
 
-    [Theory]
-    [InlineData("""{"n": 1}""", "{'n': 1}")]
-    [InlineData("1e400", "inf")]
-    [InlineData("-1e400", "-inf")]
-    public void A_value_in_sms_max_parts_that_Pythons_int_refuses_is_refused_with_its_python_text(
-        string value,
-        string shown)
+    [Fact]
+    public void An_object_in_sms_max_parts_is_refused_with_its_python_text()
     {
-        Read($$"""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":{{value}}}""")
-            .Should().Be(new RefusedByTellusTalk($"Invalid sms_max_parts not an int: {shown}"));
+        Read("""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":{"n": 1}}""")
+            .Should().Be(new RefusedByTellusTalk("Invalid sms_max_parts not an int: {'n': 1}"));
+    }
+
+    [Theory]
+    [InlineData("sms_max_parts", "1e400")]
+    [InlineData("sms_max_parts", "-1e400")]
+    [InlineData("sms_validity_time", "1e400")]
+    public void A_number_too_large_for_a_float_is_refused_with_pythons_overflow_text_alone(string field, string value)
+    {
+        Read($$"""{"to":"sms:+46701740605","text":"Hej","{{field}}":{{value}}}""")
+            .Should().Be(new RefusedByTellusTalk("cannot convert float infinity to integer"));
     }
 
     [Fact]
