@@ -6,6 +6,7 @@ internal static class SmsPartsCalculator
     private const int GsmSplitPart = 153;
     private const int Ucs2SinglePart = 70;
     private const int Ucs2SplitPart = 67;
+    private const int Ucs2ReportedPart = 63;
     private const int BinaryPart = 140;
 
     /// <summary>
@@ -66,6 +67,27 @@ internal static class SmsPartsCalculator
         }
 
         return text;
+    }
+
+    /// <summary>
+    /// What K8's report shows of a text. A UCS-2 text of several parts was counted at 67 characters a part but reported
+    /// with 63 a part, the rest cut off: 133 and 134 characters as 126, 200 and 201 as 189. What a phone gets of it is
+    /// unobserved, and so are four parts or more, a header and a subject.
+    /// </summary>
+    public static string ReportedText(string text, SmsParts parts)
+    {
+        if (parts.CharacterSet != SmsCharacterSet.Ucs2 || parts.Count < 2)
+        {
+            return text;
+        }
+
+        var kept = Ucs2ReportedPart * parts.Count;
+        if (text.Length <= kept)
+        {
+            return text;
+        }
+
+        return char.IsHighSurrogate(text[kept - 1]) ? text[..(kept - 1)] : text[..kept];
     }
 
     /// <summary>

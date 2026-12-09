@@ -104,6 +104,13 @@ from PTS's range for fiction, and no account is named.
   report with the whole text and `quantity` `3`; under `sms_max_parts: 1`, with the setting at 3 → the first 160
   characters and `quantity` `1`. `sms_max_parts` holds either way, and the setting applies only without it.
 
+- **2026-12-09:** a text of 306 and of 307 GSM characters → reports with `quantity` `2` and `3` and the text whole; a
+  text of 70 and of 71 characters with `ł` → `quantity` `1` and `2`, and 135 → `3`; 158 characters and `€`, which
+  takes two septets, 160 in all → `quantity` `1`, and 159 and `€` → `2`.
+- **2026-12-09:** a text of 133 and of 134 characters with `ł` → `quantity` `2` and a report whose `text` held the first
+  126, and 200 and 201 characters → `quantity` `3` and the first 189. So a part counts 67 characters and a report keeps
+  63 of each; a text of 71 and of 135 characters, within 126 and 189, came back whole.
+
 ### The header
 
 - **2026-11-24:** `sms_header: "H"` beside a text of 159 characters, and of 160 → reports with `quantity` `2` both, and
@@ -111,6 +118,9 @@ from PTS's range for fiction, and no account is named.
 - **2026-11-25:** `sms_header: "Header"` beside `Probe T23 body.` → a real phone showed the header, a blank line and the
   text. `sms_header: "H"` beside 158 characters → `quantity` `2`, so the header and the text are joined by two
   characters, `\n\n`.
+- **2026-12-09:** `sms_header: ""` beside 159 characters → `quantity` `1`, so an empty header adds no blank line.
+- **2026-12-09:** `sms_header: "Header"` beside 300 characters, with `sms_max_parts: 2` → `quantity` `2` and a `text` of
+  all 300 characters.
 
 ### Tracking links
 
@@ -538,8 +548,12 @@ is settled when someone observes the real thing.
 - How K8 cuts a text to more than one part, and binary content; the emulator keeps the parts as the text splits, and
   binary content whole.
 - How `binary` expects its content, and how `sms_udh` and TellusTalk's own concatenation header share a part's room.
-- How K8 cuts a text with an `sms_header` to `sms_max_parts`, and whether `sms_header: ""` adds the blank line; the
-  emulator cuts the header, the blank line and the text as one, and adds nothing for an empty header.
+- How K8 cuts a text with an `sms_header` to `sms_max_parts`: 300 characters under `Header` and `sms_max_parts: 2` came
+  back whole, which does not show whether the header counts toward the limit; the emulator cuts the header, the blank
+  line and the text as one.
+- What a phone gets of a UCS-2 text of several parts, whether a report keeps 63 characters a part from four parts up,
+  and with a header or a subject; the emulator cuts a report's text to 63 a part from two parts up, and a phone's to
+  nothing.
 - Whether `redirect=` and `--LINK_VIEW--` become links for an account that has tracking links turned on, if any can,
   and what the links then look like; the emulator sends them as written, as a test user's SMS had them.
 - Which refusal K8 gives when a request breaks more than one sender rule, and how its sender refusals rank against what

@@ -14,6 +14,8 @@ What changes between releases of the image and the three packages, which share a
   sender field, a sender field before `sms_max_parts`, and `sms_validity_time` before `report_to`.
 - A number too large for a float in `sms_max_parts` or `sms_validity_time`, such as `1e400`, is refused with
   `cannot convert float infinity to integer`, as TellusTalk does, instead of with the field's name.
+- A delivery report's `text` for a UCS-2 SMS of two or more parts holds 63 characters a part, as TellusTalk's was seen
+  to, where `quantity` counts 67; the message in the page and the read API keeps its whole text.
 - An `attachments` list holding a list is answered `500` with `pop expected at most 1 argument, got 2`, as TellusTalk
   answers it, instead of being accepted.
 

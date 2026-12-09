@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Stabilt.TellusTalk.Emulator.Messages;
+using Stabilt.TellusTalk.Emulator.Parts;
 
 namespace Stabilt.TellusTalk.Emulator.Reports;
 
@@ -58,9 +59,10 @@ internal sealed record DeliveryReport(
         var blocked = status == ReportStatus.Blocked;
         var body = message.Request.Body;
         var sms = message.Sms!; // Only an SMS is ever reported.
+        var reported = SmsPartsCalculator.ReportedText(sms.Body, sms.Parts);
         var text = string.IsNullOrEmpty(message.Request.Subject)
-            ? sms.Body
-            : $"{message.Request.Subject}\n\n{sms.Body}";
+            ? reported
+            : $"{message.Request.Subject}\n\n{reported}";
         var textLineBreaksBr = text.Replace("\n", "<br>\n", StringComparison.Ordinal);
 
         return new DeliveryReport(

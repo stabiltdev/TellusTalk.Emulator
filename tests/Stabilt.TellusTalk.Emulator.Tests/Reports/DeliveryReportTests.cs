@@ -135,6 +135,40 @@ public sealed class DeliveryReportTests
         report.RootElement.GetProperty("quantity").GetInt32().Should().Be(2);
     }
 
+    [Theory]
+    [InlineData(70, 70, 1)]
+    [InlineData(71, 71, 2)]
+    [InlineData(133, 126, 2)]
+    [InlineData(134, 126, 2)]
+    [InlineData(135, 135, 3)]
+    [InlineData(200, 189, 3)]
+    [InlineData(201, 189, 3)]
+    public void A_ucs2_text_of_several_parts_is_reported_with_63_characters_a_part(
+        int length,
+        int reportedLength,
+        int quantity)
+    {
+        var text = "ł" + new string('a', length - 1);
+        var message = Message(JsonSerializer.Serialize(new { to = "sms:+46701740605", text }));
+
+        using var report = Serialize(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+
+        report.RootElement.GetProperty("text").GetString().Should().Be(text[..reportedLength]);
+        report.RootElement.GetProperty("quantity").GetInt32().Should().Be(quantity);
+    }
+
+    [Fact]
+    public void A_gsm_text_of_several_parts_is_reported_whole()
+    {
+        var text = new string('a', 307);
+        var message = Message(JsonSerializer.Serialize(new { to = "sms:+46701740605", text }));
+
+        using var report = Serialize(DeliveryReport.For(message, ReportStatus.Delivered, _time.GetUtcNow()));
+
+        report.RootElement.GetProperty("text").GetString().Should().Be(text);
+        report.RootElement.GetProperty("quantity").GetInt32().Should().Be(3);
+    }
+
     [Fact]
     public void A_subject_heads_the_text_with_a_blank_line()
     {
