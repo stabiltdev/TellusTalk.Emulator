@@ -349,10 +349,14 @@ for the sender fields.
 - **2026-12-09:** `attachments` of `[]` and `""` → accepted; `[[]]` → `500` with `pop expected at most 1 argument, got
   2`, `[1]` with `'int' object has no attribute 'pop'`, `[true]` with `'bool' object has no attribute 'pop'` and `5`
   with `'int' object is not iterable`.
-- **2026-11-17:** a request that breaks two of these rules → the refusal of the first in these orders: `attachments`
-  before `sms_validity_time`, `sms_max_parts`, `sms_header`, `reply_to`, `report_to` and `sms_character_set`;
-  `reply_to` before `report_to` before `sms_character_set` before `sms_header`; `sms_validity_time` before
-  `sms_max_parts` before `sms_header`.
+- **2026-11-17, 2026-12-09:** a request that breaks two of these rules → the refusal of the first in these orders: `to`
+  before `attachments`; `attachments` before `sms_validity_time`, `sms_max_parts`, `sms_header`, `reply_to`,
+  `report_to` and `sms_character_set`; `billing_id` before a sender field; a sender field before `sms_max_parts`;
+  `sms_validity_time` before `report_to`; `reply_to` before `report_to` before `sms_character_set` before
+  `sms_header`; `sms_validity_time` and `sms_max_parts` before `sms_header`. Which of `sms_validity_time` and
+  `sms_max_parts` came first varied between K8's servers, the same two ways for `null` and for `"abc"`: of four servers,
+  told apart by the node at the end of `X-Request-ID`, two refused the validity time first and two the max parts, each
+  in the same way every time it was asked.
 - **2026-11-17:** each refusal of these fields but `billing_id`'s → a row in the admin's log, Blocked (1), with the
   refusal's text as `failed_reason`. The refusal of `billing_id` and the `500`s had no row.
 
@@ -540,11 +544,10 @@ is settled when someone observes the real thing.
 - The types not yet tried in a given sender field, such as a decimal in `sms_originator_text` or a list in
   `sms_originator_source`; each field was seen refusing several types that are not strings, with the same text, so the
   emulator refuses every such type in all four.
-- Which refusal K8 gives when a request breaks two field rules not seen against each other, such as `to` against
-  `attachments` or `report_to` against `sms_validity_time`, and how the field rules rank against the sender fields and
-  `billing_id`; the emulator checks `to`, `text`, `attachments`, `reply_to`, `report_to`, `sms_validity_time`,
-  `sms_max_parts`, the character set, `sms_header`, the sender fields and `billing_id` in that order, which keeps every
-  order seen.
+- Which refusal K8 gives when a request breaks two field rules not seen against each other, such as `text` against
+  `attachments`, `billing_id` against `sms_validity_time`, or two sender fields; the emulator checks `to`, `text`,
+  `attachments`, `billing_id`, the sender fields, `sms_validity_time`, `sms_max_parts`, `reply_to`, `report_to`, the
+  character set and `sms_header` in that order, which keeps every order seen on the server seen first.
 - Whether `0`, `false`, `[]` and `{}` are missing or empty in `to` and `text`; K8's text reads as Python's truth test,
   so the emulator refuses them as missing or empty, and gives the type text only to a value that is true.
 - What `attachments` does beyond the values above. The emulator reads K8's texts as Python iterating the value and

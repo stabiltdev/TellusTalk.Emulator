@@ -281,6 +281,27 @@ public sealed class SendRequestReaderTests
     }
 
     [Fact]
+    public void A_billing_id_is_refused_before_the_sender_fields()
+    {
+        Read("""{"to":"sms:+46701740605","text":"Hej","sms_originator_text":null,"billing_id":"a b"}""")
+            .Should().Be(new RefusedByTellusTalk("Invalid billing_id a b"));
+    }
+
+    [Fact]
+    public void The_sender_fields_are_refused_before_the_max_parts()
+    {
+        Read("""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":"abc","sms_originator_text":null}""")
+            .Should().Be(new RefusedByTellusTalk("Invalid sms_originator_text not a string: None"));
+    }
+
+    [Fact]
+    public void The_validity_time_is_refused_before_report_to()
+    {
+        Read("""{"to":"sms:+46701740605","text":"Hej","report_to":null,"sms_validity_time":"abc"}""")
+            .Should().Be(new RefusedByTellusTalk("Invalid sms_validity_time not an int: abc"));
+    }
+
+    [Fact]
     public void The_max_parts_are_refused_before_the_header()
     {
         Read("""{"to":"sms:+46701740605","text":"Hej","sms_header":123,"sms_max_parts":null}""")

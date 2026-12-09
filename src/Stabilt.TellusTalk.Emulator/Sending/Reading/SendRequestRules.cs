@@ -30,14 +30,14 @@ internal static class SendRequestRules
         To,
         Text,
         Attachments,
-        ReplyTo,
-        ReportTo,
+        BillingId,
+        Sender,
         ValidityTime,
         MaxParts,
+        ReplyTo,
+        ReportTo,
         CharacterSet,
         Header,
-        Sender,
-        BillingId,
     ];
 
     /// <summary>Every field whose shape the schemas fix, by its JSON name.</summary>
@@ -147,6 +147,10 @@ internal static class SendRequestRules
             : new RefusedByTellusTalk(
                 $"400 Bad Request: {field} is of type <class '{PythonText.TypeName(value)}'>. Expected (list,dict,str)");
 
+    /// <summary>
+    /// Which of the validity time and the max parts K8 refuses first varies between its servers; the emulator keeps the
+    /// order of the server seen first.
+    /// </summary>
     private static RefusedByTellusTalk? ValidityTime(SendRequestBody body) =>
         Count(body.SmsValidityTime, "sms_validity_time");
 
