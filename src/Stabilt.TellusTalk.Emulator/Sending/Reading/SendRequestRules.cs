@@ -159,12 +159,20 @@ internal static class SendRequestRules
     /// <summary>
     /// K8 was seen to refuse <c>null</c>, <c>"abc"</c>, <c>"1.0"</c> and <c>[1]</c> and to take <c>"2"</c>,
     /// <c>1.5</c> and <c>true</c>, which reads as Python's <c>int()</c> run on the value, so whatever <c>int()</c>
-    /// raises on is refused.
+    /// raises on is refused. A <c>ValueError</c> is written as the field's refusal; the <c>OverflowError</c> of
+    /// infinity, which Python's <c>json</c> reads for <c>1e400</c>, came back as its own text alone.
     /// </summary>
-    private static RefusedByTellusTalk? Count(JsonElement value, string field) =>
-        value.ValueKind == JsonValueKind.Undefined || PythonText.Int(value) is not null
-            ? null
+    private static RefusedByTellusTalk? Count(JsonElement value, string field)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined || PythonText.Int(value) is not null)
+        {
+            return null;
+        }
+
+        return PythonText.IsInfinite(value)
+            ? new RefusedByTellusTalk("cannot convert float infinity to integer")
             : new RefusedByTellusTalk($"Invalid {field} not an int: {PythonText.Of(value)}");
+    }
 
     /// <summary>
     /// K8 was seen to check the deprecated <c>sms_format</c> in place of an absent <c>sms_character_set</c>, naming it

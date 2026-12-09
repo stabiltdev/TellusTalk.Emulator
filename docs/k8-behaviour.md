@@ -326,6 +326,9 @@ for the sender fields.
 - **2026-12-04:** `sms_max_parts` that is `"abc"` or `[1]`, and `sms_validity_time: "1.0"` → `Invalid sms_max_parts not
   an int: abc`, `... [1]` and `Invalid sms_validity_time not an int: 1.0`; `sms_max_parts` of `1.5`, and of `true` →
   accepted.
+- **2026-12-09:** `sms_max_parts: 1e400` → `cannot convert float infinity to integer`, without the field's name: Python's
+  `json` reads the number as infinity, and `int()` of it raises an `OverflowError`, which K8 answers with its text
+  alone, where it answers a `ValueError` as `Invalid <field> not an int: <value>`.
 - **2026-11-17:** `sms_header` that is `null` or `123` → `Invalid sms_header not a string: None` and `... 123`.
 - **2026-11-17:** `sms_character_set: 1`, and `sms_format: 1` without `sms_character_set` → `Invalid sms_character_set
   not a string: 1` both times.
@@ -563,9 +566,9 @@ is settled when someone observes the real thing.
   emulator refuses what `int()` raises on, written as Python's `str()` writes it: a string other than optional
   whitespace, an optional sign and decimal digits with single underscores between them, such as `""` (an XML body's
   `<sms_max_parts/>`), `"1e3"`, `"0x10"` or `"1__0"`; a string of more than 4,300 digits, Python's default limit; an
-  object; and a number too large for a float, which Python's `json` reads as infinity, refused as `inf` on the reading
-  that K8 catches the `OverflowError` `int()` raises there as it catches the errors of the values seen. It takes every
-  other number, `false`, and a string of any Unicode decimal digits, such as `"٢"`.
+  object; and a number too large for a float, which Python's `json` reads as infinity, refused with the `OverflowError`
+  text alone, as seen for `1e400` in `sms_max_parts`. It takes every other number, `false`, and a string of any
+  Unicode decimal digits, such as `"٢"`.
 - How K8 counts what it takes in `sms_max_parts` other than a whole number, such as `"2"` in JSON, `1.5` or `true`; the
   emulator counts what `int()` gives, `2`, `1` and `1`, and `false` as `0`, below the specification's minimum, so the
   user's Max number of parts applies. A count beyond the range of a 32-bit integer it reads as the nearest one.

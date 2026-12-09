@@ -828,16 +828,21 @@ public sealed class SendRequestReaderTests
         Accepted($$"""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":{{value}}}""").MaxParts.Should().Be(count);
     }
 
-    [Theory]
-    [InlineData("""{"n": 1}""", "{'n': 1}")]
-    [InlineData("1e400", "inf")]
-    [InlineData("-1e400", "-inf")]
-    public void A_value_in_sms_max_parts_that_Pythons_int_refuses_is_refused_with_its_python_text(
-        string value,
-        string shown)
+    [Fact]
+    public void An_object_in_sms_max_parts_is_refused_with_its_python_text()
     {
-        Read($$"""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":{{value}}}""")
-            .Should().Be(new RefusedByTellusTalk($"Invalid sms_max_parts not an int: {shown}"));
+        Read("""{"to":"sms:+46701740605","text":"Hej","sms_max_parts":{"n": 1}}""")
+            .Should().Be(new RefusedByTellusTalk("Invalid sms_max_parts not an int: {'n': 1}"));
+    }
+
+    [Theory]
+    [InlineData("sms_max_parts", "1e400")]
+    [InlineData("sms_max_parts", "-1e400")]
+    [InlineData("sms_validity_time", "1e400")]
+    public void A_number_too_large_for_a_float_is_refused_with_pythons_overflow_text_alone(string field, string value)
+    {
+        Read($$"""{"to":"sms:+46701740605","text":"Hej","{{field}}":{{value}}}""")
+            .Should().Be(new RefusedByTellusTalk("cannot convert float infinity to integer"));
     }
 
     [Fact]
