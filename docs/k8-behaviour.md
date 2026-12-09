@@ -346,6 +346,9 @@ for the sender fields.
 - **2026-11-24:** `attachments: ["file"]` → `500` with `'str' object has no attribute 'pop'`, and `attachments: 1` →
   `500` with `'int' object is not iterable`, neither in the admin's log; `attachments: {}` → accepted and sent, though
   the admin's log answered a 500 page for that row's details and left it out of an export.
+- **2026-12-09:** `attachments` of `[]` and `""` → accepted; `[[]]` → `500` with `pop expected at most 1 argument, got
+  2`, `[1]` with `'int' object has no attribute 'pop'`, `[true]` with `'bool' object has no attribute 'pop'` and `5`
+  with `'int' object is not iterable`.
 - **2026-11-17:** a request that breaks two of these rules → the refusal of the first in these orders: `attachments`
   before `sms_validity_time`, `sms_max_parts`, `sms_header`, `reply_to`, `report_to` and `sms_character_set`;
   `reply_to` before `report_to` before `sms_character_set` before `sms_header`; `sms_validity_time` before
@@ -545,9 +548,10 @@ is settled when someone observes the real thing.
 - Whether `0`, `false`, `[]` and `{}` are missing or empty in `to` and `text`; K8's text reads as Python's truth test,
   so the emulator refuses them as missing or empty, and gives the type text only to a value that is true.
 - What `attachments` does beyond the values above. The emulator reads K8's texts as Python iterating the value and
-  calling `pop` on each item: a number or a boolean fails as not iterable; a non-empty string or object fails on its
-  first character or key, and a list on its first item that is a string, number, boolean or `null`; `[]`, `{}`, `""`
-  and a list of objects or lists pass.
+  calling `pop` with a name and a default on each item: a number or a boolean fails as not iterable; a non-empty string
+  or object fails on its first character or key, and a list on its first item that is not an object, a list item
+  failing as a list's `pop` does; `{}`, `""` and a list of objects pass. `[1]`, `[true]` and `[[]]` were seen to fail so
+  and `[]` and `""` to pass; the rest is the reading.
 - The types not tried in the fields above: a decimal or a boolean in `to`, a list or an object in `text` or
   `sms_header`, and a decimal or a boolean in `report_to` and `reply_to`. The emulator refuses every type but a string
   in `text` and `sms_header`, and every value but a string, a list or an object in `to`, `report_to` and `reply_to`.

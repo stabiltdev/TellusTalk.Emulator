@@ -184,6 +184,9 @@ public sealed class SendRequestReaderTests
     [InlineData("\"file\"", "'str' object has no attribute 'pop'")]
     [InlineData("[\"file\"]", "'str' object has no attribute 'pop'")]
     [InlineData("[{\"name\":\"a.txt\"},3]", "'int' object has no attribute 'pop'")]
+    [InlineData("[[]]", "pop expected at most 1 argument, got 2")]
+    [InlineData("[{\"name\":\"a.txt\"},[1]]", "pop expected at most 1 argument, got 2")]
+    [InlineData("[3,[]]", "'int' object has no attribute 'pop'")]
     [InlineData("{\"name\":\"a.txt\"}", "'str' object has no attribute 'pop'")]
     public void Attachments_k8_cannot_take_fail_as_k8_does(string attachments, string text)
     {

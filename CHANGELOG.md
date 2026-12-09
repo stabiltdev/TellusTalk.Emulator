@@ -10,6 +10,8 @@ What changes between releases of the image and the three packages, which share a
 - A `billing_id` with letters and numbers in any script, such as `åbc123`, is accepted; one with another character,
   such as `abc_123`, is refused.
 - An empty `sms_character_set` is accepted as none given, as TellusTalk takes it.
+- An `attachments` list holding a list is answered `500` with `pop expected at most 1 argument, got 2`, as TellusTalk
+  answers it, instead of being accepted.
 
 ## 1.0.0 - 2026-12-08
 

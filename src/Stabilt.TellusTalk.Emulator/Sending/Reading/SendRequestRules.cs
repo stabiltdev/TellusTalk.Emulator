@@ -107,9 +107,10 @@ internal static class SendRequestRules
     }
 
     /// <summary>
-    /// K8's two texts, for <c>null</c> and <c>"file"</c>, are read as Python iterating <c>attachments</c> and calling
-    /// <c>pop</c> on each item, so what cannot be iterated, or an item without <c>pop</c>, is taken to fail with Python's
-    /// own error: a string's items are its characters, an object's its keys.
+    /// K8's texts are read as Python iterating <c>attachments</c> and calling <c>pop</c> with a name and a default on
+    /// each item, so what cannot be iterated, or an item that is not an object, fails with Python's own error: a
+    /// string's items are its characters, an object's its keys. A list item fails as a list's <c>pop</c> does, which
+    /// takes no default.
     /// </summary>
     private static FailedInTellusTalk? Attachments(SendRequestBody body)
     {
@@ -121,12 +122,18 @@ internal static class SendRequestRules
             JsonValueKind.String or JsonValueKind.Object => PythonText.IsFalse(attachments) ? null : NoPop("str"),
             JsonValueKind.Array => attachments
                 .EnumerateArray()
-                .Where(item => item.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
-                .Select(item => NoPop(PythonText.TypeName(item)))
-                .FirstOrDefault(),
+                .Select(ItemFailure)
+                .FirstOrDefault(failure => failure is not null),
             _ => new FailedInTellusTalk($"'{PythonText.TypeName(attachments)}' object is not iterable"),
         };
     }
+
+    private static FailedInTellusTalk? ItemFailure(JsonElement item) => item.ValueKind switch
+    {
+        JsonValueKind.Object => null,
+        JsonValueKind.Array => new FailedInTellusTalk("pop expected at most 1 argument, got 2"),
+        _ => NoPop(PythonText.TypeName(item)),
+    };
 
     private static FailedInTellusTalk NoPop(string type) => new($"'{type}' object has no attribute 'pop'");
 

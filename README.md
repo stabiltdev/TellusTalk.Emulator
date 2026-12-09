@@ -216,8 +216,8 @@ The emulator refuses:
   All come before the emulator's own limits;
 - what TellusTalk answers with `500`, with its text as `text/html`: an `attachments` that Python cannot iterate, such as
   null (`'NoneType' object is not iterable`), or one holding an item without `pop`, such as a string's characters
-  (`'str' object has no attribute 'pop'`). A list of objects, as the specification has it, passes. It comes before the
-  refusals of the fields after `text`;
+  (`'str' object has no attribute 'pop'`) or a list (`pop expected at most 1 argument, got 2`). A list of objects, as
+  the specification has it, passes. It comes before the refusals of the fields after `text`;
 - what it cannot record, each with a `400` and a `text/plain` body that begins `TellusTalk Emulator:` and says it is
   the emulator's limit: recipient objects (the form secure messages and signatures take) as `to` or in it, a `to` list
   holding something other than an address, and a `log:` recipient, which TellusTalk answers with a `log_href` the
