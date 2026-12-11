@@ -3,7 +3,7 @@
 What changes between releases of the image and the three packages, which share a version. The project follows
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.0.1 - 2026-12-11
 
 ### Changed
 
